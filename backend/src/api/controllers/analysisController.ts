@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../lib/prisma.js';
 import { claudeService } from '../../services/claudeService';
 import { AppError } from '../../middleware/error.middleware';
 import { InsightData } from '../../types/analysis.types';
 
-const prisma = new PrismaClient();
 
 /**
  * Analyze a single journal entry

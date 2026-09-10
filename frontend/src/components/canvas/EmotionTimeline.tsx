@@ -27,13 +27,6 @@ interface EmotionVolatility {
   daysPresent: number;
 }
 
-interface EmotionTransition {
-  from: string;
-  to: string;
-  count: number;
-  avgDaysBetween: number;
-}
-
 export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotionClick }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);

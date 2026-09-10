@@ -1,7 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../lib/prisma.js';
 import { CanvasGraph, CanvasNode, CanvasEdge, GraphGenerationOptions } from '../types/canvas.types';
 
-const prisma = new PrismaClient();
 
 export class CanvasService {
   /**
@@ -621,7 +620,7 @@ export class CanvasService {
     });
 
     // Calculate averages and trends
-    const timeline = [];
+    const timeline: { date: string; emotions: any[] }[] = [];
     const allDates = Array.from(emotionsByDate.keys()).sort();
 
     for (const date of allDates) {
@@ -765,7 +764,7 @@ export class CanvasService {
     patterns.forEach(pattern => {
       const relatedIds = pattern.relatedEntryIds as string[];
       
-      emotionMap.forEach((data, emotionName) => {
+      emotionMap.forEach((data) => {
         const overlap = relatedIds.filter(id => data.entryIds.includes(id)).length;
         if (overlap > 0) {
           data.patterns.add(pattern.type);

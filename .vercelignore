@@ -1,0 +1,39 @@
+# Dependencies (Vercel installs these itself)
+node_modules
+
+# Secrets — env vars belong in the Vercel dashboard, never in the upload
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local build output (Vercel rebuilds from source)
+dist
+build
+.vercel
+
+# Tests & tooling not needed to build or run the app
+tests
+coverage
+scripts
+.github
+
+# Docker — unused on Vercel
+Dockerfile
+*/Dockerfile
+docker-compose.yml
+nginx.conf
+*/nginx.conf
+
+# Docs & assets that only bloat the upload
+docs
+EXTENDED_SUMMARY.md
+*.pdf
+
+# Editor / OS noise
+.vscode
+.idea
+.DS_Store
+*.log
+*.bak
+*.bak-*

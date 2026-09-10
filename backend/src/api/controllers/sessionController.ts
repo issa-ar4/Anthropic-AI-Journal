@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware';
 import { claudeService } from '../../services/claudeService';
 import type { SessionMessage } from '../../types/session.types';
 
-const prisma = new PrismaClient();
 
 /**
  * Create a new guided root cause analysis session

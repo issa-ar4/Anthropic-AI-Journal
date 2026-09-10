@@ -1,0 +1,34 @@
+# Dependencies — reinstalled inside the image
+node_modules
+*/node_modules
+
+# Secrets — pass these in at runtime, never bake them into a layer
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Build output — rebuilt in the image
+dist
+build
+
+# VCS & CI
+.git
+.gitignore
+.github
+.vercel
+
+# Tests & docs
+tests
+coverage
+docs
+EXTENDED_SUMMARY.md
+*.pdf
+
+# Editor / OS noise
+.vscode
+.idea
+.DS_Store
+*.log
+*.bak
+*.bak-*

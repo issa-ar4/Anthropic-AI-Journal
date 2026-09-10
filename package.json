@@ -27,7 +27,8 @@
     "db:migrate": "cd backend && npx prisma migrate dev",
     "db:seed": "cd backend && npx prisma db seed",
     "db:studio": "cd backend && npx prisma studio",
-    "db:reset": "cd backend && npx prisma migrate reset"
+    "db:reset": "cd backend && npx prisma migrate reset",
+    "vercel-build": "cd backend && npx prisma generate && npm run build && cd ../frontend && npm run build"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",

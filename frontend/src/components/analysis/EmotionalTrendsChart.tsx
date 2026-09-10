@@ -1,6 +1,6 @@
 import { InsightData } from '../../types/analysis.types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
-import { TrendingUp, AlertCircle, Sparkles, TrendingDown, Minus, ArrowUp, ArrowDown } from 'lucide-react';
+import { AlertCircle, Sparkles } from 'lucide-react';
 
 interface EmotionalTrendsChartProps {
   data: InsightData;
@@ -16,50 +16,6 @@ export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps
 
   // Colors for emotions
   const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
-
-  // Calculate week-over-week changes
-  const calculateTrend = () => {
-    if (data.overallSentimentTrend.length < 14) return null;
-    
-    const lastWeek = data.overallSentimentTrend.slice(-7);
-    const previousWeek = data.overallSentimentTrend.slice(-14, -7);
-    
-    const lastWeekAvg = lastWeek.reduce((sum, day) => sum + day.score, 0) / lastWeek.length;
-    const previousWeekAvg = previousWeek.reduce((sum, day) => sum + day.score, 0) / previousWeek.length;
-    
-    const change = lastWeekAvg - previousWeekAvg;
-    const percentChange = previousWeekAvg !== 0 ? (change / Math.abs(previousWeekAvg)) * 100 : 0;
-    
-    return {
-      change,
-      percentChange,
-      lastWeekAvg,
-      previousWeekAvg,
-    };
-  };
-
-  const trend = calculateTrend();
-
-  const getTrendIcon = () => {
-    if (!trend) return null;
-    if (trend.change > 0.1) return <ArrowUp className="w-5 h-5 text-green-600" />;
-    if (trend.change < -0.1) return <ArrowDown className="w-5 h-5 text-red-600" />;
-    return <Minus className="w-5 h-5 text-gray-600" />;
-  };
-
-  const getTrendColor = () => {
-    if (!trend) return 'text-gray-600';
-    if (trend.change > 0.1) return 'text-green-600';
-    if (trend.change < -0.1) return 'text-red-600';
-    return 'text-gray-600';
-  };
-
-  const getTrendText = () => {
-    if (!trend) return 'Not enough data';
-    if (trend.change > 0.1) return 'Improving';
-    if (trend.change < -0.1) return 'Declining';
-    return 'Stable';
-  };
 
   return (
     <div className="space-y-6">

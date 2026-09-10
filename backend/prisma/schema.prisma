@@ -7,7 +7,11 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // Pooled connection (Supabase transaction pooler, port 6543) — used at runtime.
+  url       = env("DATABASE_URL")
+  // Direct connection (port 5432) — used only by `prisma migrate`, which cannot
+  // run through a transaction pooler.
+  directUrl = env("DIRECT_URL")
 }
 
 model User {

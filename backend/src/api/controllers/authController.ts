@@ -1,10 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middleware/error.middleware';
 
-const prisma = new PrismaClient();
 
 export const register = async (
   req: Request,

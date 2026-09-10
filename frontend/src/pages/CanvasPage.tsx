@@ -108,7 +108,6 @@ const CanvasPage: React.FC = () => {
     const emotions = graphData.nodes.filter(n => n.type === 'emotion');
     const distortions = graphData.nodes.filter(n => n.type === 'distortion');
     const themes = graphData.nodes.filter(n => n.type === 'theme');
-    const patterns = graphData.nodes.filter(n => n.type === 'pattern');
     
     // Find top emotion
     const topEmotion = emotions.sort((a, b) => 
@@ -187,18 +186,6 @@ const CanvasPage: React.FC = () => {
     }
   };
 
-  // Handle export
-  const handleExport = () => {
-    if (!graph) return;
-    const dataStr = JSON.stringify(graph, null, 2);
-    const blob = new Blob([dataStr], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `cognitive-canvas-${new Date().toISOString().split('T')[0]}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
 
   if (isLoading) {
     return (
@@ -304,14 +291,14 @@ const CanvasPage: React.FC = () => {
         ) : viewMode === 'dashboard' && dashboardData?.distortions ? (
           <DistortionDashboard 
             distortions={dashboardData.distortions}
-            onEntryClick={(entryId) => window.location.href = `/journal`}
+            onEntryClick={() => window.location.href = `/journal`}
           />
         ) : viewMode === 'tree' && treeData?.tree ? (
           <RootCauseTree 
             data={treeData.tree}
             onNodeClick={(type, value) => console.log('Clicked:', type, value)}
           />
-        ) : viewMode === 'advanced' && (!graph || !filteredGraph) ? (
+        ) : !graph || !filteredGraph ? (
           <div className="text-center py-20 bg-white rounded-2xl border border-gray-200 shadow-xl">
             <div className="max-w-2xl mx-auto px-6">
               <div className="w-24 h-24 bg-gradient-to-br from-purple-100 to-blue-100 rounded-2xl flex items-center justify-center mx-auto mb-8">

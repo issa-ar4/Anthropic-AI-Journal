@@ -18,7 +18,6 @@ interface CanvasControlsProps {
 
 const CanvasControls: React.FC<CanvasControlsProps> = ({
   onFilterChange,
-  onLayoutChange,
   onTimeRangeChange,
   selectedNodeTypes,
   selectedEdgeTypes,
