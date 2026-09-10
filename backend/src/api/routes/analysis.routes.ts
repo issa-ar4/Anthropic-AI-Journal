@@ -5,8 +5,8 @@ import {
   getInsights,
   detectPatterns,
   getPatterns,
-} from '../controllers/analysisController';
-import { authenticateToken } from '../../middleware/auth.middleware';
+} from '../controllers/analysisController.js';
+import { authenticateToken } from '../../middleware/auth.middleware.js';
 
 const router = Router();
 

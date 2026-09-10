@@ -7,9 +7,9 @@ import {
   updateEntry,
   deleteEntry,
   getUnanalyzedEntries,
-} from '../controllers/entryController';
-import { authMiddleware } from '../../middleware/auth.middleware';
-import { validate } from '../../middleware/validation.middleware';
+} from '../controllers/entryController.js';
+import { authMiddleware } from '../../middleware/auth.middleware.js';
+import { validate } from '../../middleware/validation.middleware.js';
 
 const router = Router();
 

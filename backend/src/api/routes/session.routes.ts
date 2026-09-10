@@ -1,12 +1,12 @@
 import { Router } from 'express';
-import { authenticateToken as authenticate } from '../../middleware/auth.middleware';
+import { authenticateToken as authenticate } from '../../middleware/auth.middleware.js';
 import {
   createSession,
   continueSession,
   getSessions,
   getSession,
   deleteSession,
-} from '../controllers/sessionController';
+} from '../controllers/sessionController.js';
 
 const router = Router();
 

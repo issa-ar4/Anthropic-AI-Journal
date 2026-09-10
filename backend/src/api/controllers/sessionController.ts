@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../lib/prisma.js';
-import { AppError } from '../../middleware/error.middleware';
-import { claudeService } from '../../services/claudeService';
-import type { SessionMessage } from '../../types/session.types';
+import { AppError } from '../../middleware/error.middleware.js';
+import { claudeService } from '../../services/claudeService.js';
+import type { SessionMessage } from '../../types/session.types.js';
 
 
 /**

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import {
   AnalysisResult,
-} from '../types/analysis.types';
+} from '../types/analysis.types.js';
 
 // Lazy initialization of Anthropic client
 let anthropic: Anthropic | null = null;

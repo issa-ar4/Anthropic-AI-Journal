@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../lib/prisma.js';
-import { claudeService } from '../../services/claudeService';
-import { AppError } from '../../middleware/error.middleware';
-import { InsightData } from '../../types/analysis.types';
+import { claudeService } from '../../services/claudeService.js';
+import { AppError } from '../../middleware/error.middleware.js';
+import { InsightData } from '../../types/analysis.types.js';
 
 
 /**

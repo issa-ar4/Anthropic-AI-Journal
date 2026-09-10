@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../lib/prisma.js';
-import { AppError } from '../../middleware/error.middleware';
+import { AppError } from '../../middleware/error.middleware.js';
 
 
 export const createEntry = async (

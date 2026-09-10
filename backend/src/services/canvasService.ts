@@ -1,5 +1,5 @@
 import { prisma } from '../lib/prisma.js';
-import { CanvasGraph, CanvasNode, CanvasEdge, GraphGenerationOptions } from '../types/canvas.types';
+import { CanvasGraph, CanvasNode, CanvasEdge, GraphGenerationOptions } from '../types/canvas.types.js';
 
 
 export class CanvasService {

@@ -63,15 +63,13 @@ app.use('*', (_req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
 
-// On Vercel the exported app is invoked directly by the serverless runtime, so
-// binding a port there would be pointless (and noisy). Everywhere else — local
-// dev, Docker, Render, Railway — this is still a normal long-lived server.
-if (!process.env.VERCEL) {
-  app.listen(PORT, () => {
-    console.log(`🚀 Server running on port ${PORT}`);
-    console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`🔗 API: http://localhost:${PORT}/api`);
-  });
-}
+// Vercel runs the backend as its own long-lived service (see vercel.json), so
+// this binds a port everywhere: local dev, Docker, Render, Railway and Vercel
+// alike. PORT is supplied by the platform in production.
+app.listen(PORT, () => {
+  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`📍 Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log(`🔗 API: http://localhost:${PORT}/api`);
+});
 
 export default app;
