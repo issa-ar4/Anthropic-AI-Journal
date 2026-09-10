@@ -97,3 +97,4 @@ next-env.d.ts
 !.env.example
 !.env.*.example
 .neon
+.env*.local
