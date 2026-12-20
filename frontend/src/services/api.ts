@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useAuthStore } from '../lib/store';
 
 // Use relative path '/api' to leverage Vite proxy in development
 // or the environment variable if provided
@@ -30,10 +31,10 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Unauthorized - clear token and redirect to login
-      localStorage.removeItem('token');
+      // Unauthorized - clear auth state and redirect to login
+      useAuthStore.getState().logout();
       localStorage.removeItem('user');
-      window.location.href = '/';
+      window.location.href = '/login';
     }
     return Promise.reject(error);
   }

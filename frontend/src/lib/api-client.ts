@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { useAuthStore } from './store';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
 
@@ -27,19 +28,15 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Only redirect on 401 if we're not already on auth pages and have a token
+    // On 401 (e.g. expired token), clear the whole auth state, not just the token,
+    // otherwise the app still thinks we're logged in and every request keeps failing
     if (error.response?.status === 401) {
       const currentPath = window.location.pathname;
       const isAuthPage = currentPath === '/login' || currentPath === '/register';
-      const hasToken = localStorage.getItem('token');
-      
-      // Remove invalid token
-      if (hasToken) {
-        localStorage.removeItem('token');
-      }
-      
-      // Only redirect if we're not already on an auth page
-      if (!isAuthPage && hasToken) {
+
+      useAuthStore.getState().logout();
+
+      if (!isAuthPage) {
         window.location.href = '/login';
       }
     }

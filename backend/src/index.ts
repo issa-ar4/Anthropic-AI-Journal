@@ -22,6 +22,9 @@ app.use(cors({
   credentials: true,
 }));
 
+// Behind Vercel's proxy, so take the client IP from X-Forwarded-For for rate limiting
+app.set('trust proxy', 1);
+
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
