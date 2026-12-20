@@ -2,12 +2,15 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
+import path from 'node:path';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './api/routes/auth.routes.js';
 import entryRoutes from './api/routes/entries.routes.js';
 import { errorHandler } from './middleware/error.middleware.js';
 
-dotenv.config();
+// Load the workspace env first for local development, with backend/.env as a fallback.
+dotenv.config({ path: path.resolve(process.cwd(), '../.env') });
+dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5000;

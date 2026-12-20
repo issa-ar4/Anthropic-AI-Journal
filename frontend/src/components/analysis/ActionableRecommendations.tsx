@@ -23,7 +23,8 @@ interface Recommendation {
 export default function ActionableRecommendations({ data, patterns }: ActionableRecommendationsProps) {
   const recommendations: Recommendation[] = [];
 
-  // Generate recommendations based on cognitive distortions
+  // Generate recommendations based on cognitive distortions, keyed by the
+  // distortion names the API normalizes every analysis to
   const distortionMap: { [key: string]: Recommendation } = {
     'catastrophizing': {
       id: 'cat-1',
@@ -37,7 +38,7 @@ export default function ActionableRecommendations({ data, patterns }: Actionable
         link: '/journal',
       },
     },
-    'mind_reading': {
+    'mind reading': {
       id: 'mr-1',
       title: 'Test Your Assumptions',
       description: 'Notice when you assume what others think. Challenge it: "What actual evidence do I have?" Consider alternative explanations for their behavior.',
@@ -45,7 +46,7 @@ export default function ActionableRecommendations({ data, patterns }: Actionable
       priority: 'high',
       icon: <Brain className="w-5 h-5" />,
     },
-    'black_and_white_thinking': {
+    'all-or-nothing thinking': {
       id: 'bw-1',
       title: 'Find the Gray Area',
       description: 'When things feel all-or-nothing, practice finding the middle ground. Rate situations on a scale of 1-10 instead of "good" or "bad".',
@@ -53,7 +54,7 @@ export default function ActionableRecommendations({ data, patterns }: Actionable
       priority: 'high',
       icon: <Brain className="w-5 h-5" />,
     },
-    'emotional_reasoning': {
+    'emotional reasoning': {
       id: 'er-1',
       title: 'Separate Feelings from Facts',
       description: 'Practice distinguishing between "I feel like a failure" and "I made a mistake." Your emotions are valid, but they aren\'t always accurate reflections of reality.',
@@ -73,7 +74,7 @@ export default function ActionableRecommendations({ data, patterns }: Actionable
 
   // Add distortion-specific recommendations
   data.mostCommonDistortions.slice(0, 3).forEach(distortion => {
-    const key = distortion.type.toLowerCase().replace(/ /g, '_');
+    const key = distortion.type.toLowerCase();
     if (distortionMap[key]) {
       recommendations.push(distortionMap[key]);
     }

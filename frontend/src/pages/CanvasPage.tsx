@@ -21,7 +21,6 @@ const CanvasPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedNodeTypes, setSelectedNodeTypes] = useState<NodeType[]>([]);
   const [timeRange, setTimeRange] = useState(30);
-  const [isGenerating, setIsGenerating] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
   // Load timeline data
@@ -54,20 +53,22 @@ const CanvasPage: React.FC = () => {
     enabled: viewMode === 'dashboard',
   });
 
-  // Load canvas data (for advanced view)
+  // Build the advanced view's graph from current entries and patterns on every load. A saved
+  // copy went stale as soon as new entries were analyzed and ignored the time period filter.
   const {
-    data: canvasData,
+    data: graph,
     isLoading: canvasLoading,
+    isFetching: canvasFetching,
     error: loadError,
     refetch,
   } = useQuery({
-    queryKey: ['canvas'],
-    queryFn: () => canvasService.loadCanvas(),
+    queryKey: ['canvas', timeRange],
+    queryFn: () => canvasService.generateCanvas({ days: timeRange, maxNodes: 100 }),
     enabled: viewMode === 'advanced',
+    // Keep showing the current graph while another time period loads
+    placeholderData: (previous) => previous,
     retry: 1,
   });
-
-  const graph = canvasData?.graph;
   const isLoading = viewMode === 'timeline' ? timelineLoading : 
                     viewMode === 'tree' ? treeLoading :
                     viewMode === 'dashboard' ? dashboardLoading : canvasLoading;
@@ -148,42 +149,9 @@ const CanvasPage: React.FC = () => {
     return analysis;
   };
 
-  // Handle regenerate canvas
-  const handleRegenerate = async () => {
-    setIsGenerating(true);
-    try {
-      const newGraph = await canvasService.generateCanvas({
-        includeEntries: true,
-        includeEmotions: true,
-        includeThemes: true,
-        includePatterns: true,
-        includeDistortions: true,
-        days: timeRange || undefined,
-        maxNodes: 100,
-      });
-      await canvasService.saveCanvas(newGraph);
-      refetch();
-    } catch (error: any) {
-      console.error('Failed to regenerate canvas:', error);
-      let errorMessage = error?.response?.data?.error || error?.message || 'Failed to generate canvas';
-      
-      // Provide specific guidance based on error
-      if (errorMessage.includes('Not enough data') || errorMessage.includes('no data available')) {
-        errorMessage = '❌ Cannot Generate Canvas\n\n' +
-          '📝 Requirements:\n' +
-          '• At least 3-5 journal entries\n' +
-          '• Entries must be analyzed (use "Analyze" button on each entry)\n\n' +
-          '💡 Tips:\n' +
-          '• Write journal entries about your thoughts and feelings\n' +
-          '• Use the Journal page to create new entries\n' +
-          '• Click "Analyze" on each entry to generate insights\n' +
-          '• Root cause analysis sessions also contribute to the canvas';
-      }
-      
-      alert(errorMessage);
-    } finally {
-      setIsGenerating(false);
-    }
+  // The graph is generated when it loads, so regenerating just fetches it again
+  const handleRegenerate = () => {
+    refetch();
   };
 
 
@@ -312,7 +280,7 @@ const CanvasPage: React.FC = () => {
                 <div className="text-left bg-red-50 border border-red-200 rounded-xl p-6 mb-8">
                   <p className="text-red-800 font-semibold mb-2">⚠️ Error Loading Canvas</p>
                   <p className="text-red-700 text-sm mb-4">
-                    {(loadError as any)?.message || 'An unexpected error occurred'}
+                    {(loadError as any)?.response?.data?.error || (loadError as any)?.message || 'An unexpected error occurred'}
                   </p>
                   <div className="bg-white rounded-lg p-4 border border-red-100">
                     <p className="text-gray-800 font-semibold mb-2">📋 Requirements:</p>
@@ -350,10 +318,10 @@ const CanvasPage: React.FC = () => {
               
               <button
                 onClick={handleRegenerate}
-                disabled={isGenerating}
+                disabled={canvasFetching}
                 className="px-8 py-4 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl hover:shadow-2xl hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 inline-flex items-center gap-2 transition-all font-semibold text-lg"
               >
-                {isGenerating ? (
+                {canvasFetching ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     Generating Canvas...

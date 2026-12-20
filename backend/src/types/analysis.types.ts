@@ -46,6 +46,7 @@ export interface TriggerTimingData {
   hourOfDay: number;
   count: number;
   avgSentiment: number;
+  date: string; // YYYY-MM-DD in the user's time zone
 }
 
 export interface DistortionImpact {
@@ -57,7 +58,8 @@ export interface DistortionImpact {
 
 export interface EmotionRadarData {
   emotion: string;
-  intensity: number;
+  intensity: number; // average across the entries it appears in
+  count: number; // number of entries it appears in
   category: 'positive' | 'negative' | 'neutral';
 }
 
@@ -72,7 +74,7 @@ export interface RecoveryMetrics {
   fastestRecoveryDays: number;
   slowestRecoveryDays: number;
   totalRecoveryEvents: number;
-  improvementTrend: number;
+  improvementTrend: number | null; // null until there are enough recoveries to compare
 }
 
 export interface PatternTrend {
@@ -82,7 +84,9 @@ export interface PatternTrend {
 
 export interface InsightData {
   emotionalTrends: {
-    date: string;
+    entryId: string;
+    date: string; // YYYY-MM-DD in the user's time zone
+    timestamp: string;
     emotions: { [emotionName: string]: number };
   }[];
   topPatterns: Pattern[];
@@ -91,7 +95,9 @@ export interface InsightData {
     count: number;
   }[];
   overallSentimentTrend: {
+    entryId: string;
     date: string;
+    timestamp: string;
     score: number;
   }[];
   // Enhanced analytics

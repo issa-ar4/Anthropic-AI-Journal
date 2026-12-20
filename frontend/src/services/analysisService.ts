@@ -4,7 +4,7 @@ import {
   BatchAnalyzeResponse,
   InsightData,
   DetectPatternsResponse,
-  Pattern,
+  PatternsResponse,
 } from '../types/analysis.types';
 
 export const analysisService = {
@@ -29,9 +29,9 @@ export const analysisService = {
   /**
    * Get aggregated insights
    */
-  async getInsights(days: number = 30): Promise<InsightData> {
+  async getInsights(days: number = 30, timeZone?: string): Promise<InsightData> {
     const response = await apiClient.get<InsightData>('/insights', {
-      params: { days },
+      params: { days, tz: timeZone },
     });
     return response.data;
   },
@@ -39,9 +39,11 @@ export const analysisService = {
   /**
    * Detect patterns across entries
    */
-  async detectPatterns(limit: number = 20): Promise<DetectPatternsResponse> {
+  async detectPatterns(timeZone?: string, limit: number = 20): Promise<DetectPatternsResponse> {
     const response = await apiClient.post<DetectPatternsResponse>('/patterns/detect', null, {
-      params: { limit },
+      params: { limit, tz: timeZone },
+      // Detection waits on a Claude call; give up rather than spin if it never returns
+      timeout: 120000,
     });
     return response.data;
   },
@@ -49,8 +51,8 @@ export const analysisService = {
   /**
    * Get all patterns for user
    */
-  async getPatterns(): Promise<{ patterns: Pattern[] }> {
-    const response = await apiClient.get<{ patterns: Pattern[] }>('/patterns');
+  async getPatterns(): Promise<PatternsResponse> {
+    const response = await apiClient.get<PatternsResponse>('/patterns');
     return response.data;
   },
 };

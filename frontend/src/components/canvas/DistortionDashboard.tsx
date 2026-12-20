@@ -79,7 +79,7 @@ export const DistortionDashboard: React.FC<DistortionDashboardProps> = ({
                     <span className="text-2xl font-bold text-gray-400">
                       {index + 1}
                     </span>
-                    <h4 className="text-lg font-semibold text-gray-900">
+                    <h4 className="text-lg font-semibold text-gray-900 capitalize">
                       {distortion.type}
                     </h4>
                     <span className={`px-2 py-1 rounded text-xs font-medium ${getSeverityBadge(distortion.severity)}`}>
@@ -94,7 +94,7 @@ export const DistortionDashboard: React.FC<DistortionDashboardProps> = ({
                   <span className="text-3xl font-bold text-gray-700">
                     {distortion.frequency}
                   </span>
-                  <p className="text-xs text-gray-500">times</p>
+                  <p className="text-xs text-gray-500">{distortion.frequency === 1 ? 'entry' : 'entries'}</p>
                 </div>
               </div>
 
@@ -118,7 +118,7 @@ export const DistortionDashboard: React.FC<DistortionDashboardProps> = ({
                 <div className="flex items-center space-x-2">
                   <FileText className="w-4 h-4 text-gray-400" />
                   <span className="text-sm text-gray-600">
-                    Appeared in {distortion.relatedEntries.length} journal {distortion.relatedEntries.length === 1 ? 'entry' : 'entries'}
+                    Appeared in {distortion.frequency} journal {distortion.frequency === 1 ? 'entry' : 'entries'}
                   </span>
                   {onEntryClick && (
                     <button
@@ -142,7 +142,7 @@ export const DistortionDashboard: React.FC<DistortionDashboardProps> = ({
         </h4>
         <p className="text-gray-700 mb-4">
           Your most common thinking trap is <strong>{distortions[0]?.type}</strong>, 
-          appearing <strong>{distortions[0]?.frequency} times</strong>. 
+          appearing in <strong>{distortions[0]?.frequency} of your entries</strong>.
         </p>
         <p className="text-gray-700 mb-4">
           The good news? Simply becoming aware of these patterns is proven to reduce their impact. 

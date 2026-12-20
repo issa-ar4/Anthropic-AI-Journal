@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../../lib/prisma.js';
 import { claudeService } from '../../services/claudeService.js';
+import { buildInsights, readAnalysisSignals, resolveTimeZone } from '../../services/insightsService.js';
 import { AppError } from '../../middleware/error.middleware.js';
-import { InsightData } from '../../types/analysis.types.js';
 
 
 /**
@@ -159,6 +159,7 @@ export const getInsights = async (
   try {
     const userId = req.user!.userId;
     const { days = 30 } = req.query;
+    const timeZone = resolveTimeZone(req.query.tz);
 
     const daysAgo = new Date();
     daysAgo.setDate(daysAgo.getDate() - Number(days));
@@ -185,232 +186,7 @@ export const getInsights = async (
       take: 10,
     });
 
-    // Build emotional trends
-    const emotionalTrends = entries
-      .filter((e) => e.analyses.length > 0)
-      .map((e) => {
-        const analysis = e.analyses[0];
-        const emotions = analysis.emotions as any[];
-        const emotionMap: { [key: string]: number } = {};
-        
-        emotions.forEach((emotion: any) => {
-          emotionMap[emotion.name] = emotion.intensity;
-        });
-
-        return {
-          date: e.createdAt.toISOString().split('T')[0],
-          emotions: emotionMap,
-        };
-      });
-
-    // Build sentiment trend
-    const overallSentimentTrend = entries
-      .filter((e) => e.analyses.length > 0)
-      .map((e) => {
-        const analysis = e.analyses[0];
-        const sentiment = analysis.sentiment as any;
-        return {
-          date: e.createdAt.toISOString().split('T')[0],
-          score: sentiment.score || 0,
-        };
-      });
-
-    // Count cognitive distortions
-    const distortionCounts: { [key: string]: number } = {};
-    entries.forEach((e) => {
-      if (e.analyses.length > 0) {
-        const distortions = e.analyses[0].cognitiveDistortions as any[];
-        if (Array.isArray(distortions)) {
-          distortions.forEach((d: any) => {
-            // Filter out invalid distortions
-            if (d && typeof d === 'object' && d.type && typeof d.type === 'string' && d.type.trim() !== '') {
-              distortionCounts[d.type] = (distortionCounts[d.type] || 0) + 1;
-            }
-          });
-        }
-      }
-    });
-
-    const mostCommonDistortions = Object.entries(distortionCounts)
-      .map(([type, count]) => ({ type, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
-
-    // Calculate trigger timing (day of week and hour)
-    const triggerTiming: any[] = [];
-    entries.forEach((e) => {
-      if (e.analyses.length > 0) {
-        const sentiment = (e.analyses[0].sentiment as any).score || 0;
-        const date = new Date(e.createdAt);
-        const dayOfWeek = date.getDay();
-        const hourOfDay = date.getHours();
-        
-        triggerTiming.push({
-          dayOfWeek,
-          hourOfDay,
-          count: 1,
-          avgSentiment: sentiment,
-        });
-      }
-    });
-
-    // Calculate distortion impacts
-    const distortionImpacts: any[] = [];
-    const distortionSentiments: { [key: string]: number[] } = {};
-    
-    entries.forEach((e) => {
-      if (e.analyses.length > 0) {
-        const sentiment = (e.analyses[0].sentiment as any).score || 0;
-        const distortions = e.analyses[0].cognitiveDistortions as any[];
-        
-        if (Array.isArray(distortions)) {
-          distortions.forEach((d: any) => {
-            if (d && d.type) {
-              if (!distortionSentiments[d.type]) {
-                distortionSentiments[d.type] = [];
-              }
-              distortionSentiments[d.type].push(sentiment);
-            }
-          });
-        }
-      }
-    });
-
-    Object.entries(distortionSentiments).forEach(([type, sentiments]) => {
-      const avgSentiment = sentiments.reduce((a, b) => a + b, 0) / sentiments.length;
-      distortionImpacts.push({
-        type,
-        count: sentiments.length,
-        avgSentiment,
-        severity: Math.abs(avgSentiment) * sentiments.length,
-      });
-    });
-
-    // Calculate emotion radar (aggregate emotions)
-    const emotionAggregates: { [key: string]: { total: number; count: number; category: string } } = {};
-    
-    entries.forEach((e) => {
-      if (e.analyses.length > 0) {
-        const emotions = e.analyses[0].emotions as any[];
-        if (Array.isArray(emotions)) {
-          emotions.forEach((emotion: any) => {
-            if (emotion && emotion.name) {
-              if (!emotionAggregates[emotion.name]) {
-                emotionAggregates[emotion.name] = {
-                  total: 0,
-                  count: 0,
-                  category: emotion.category || 'neutral',
-                };
-              }
-              emotionAggregates[emotion.name].total += emotion.intensity || 0;
-              emotionAggregates[emotion.name].count += 1;
-            }
-          });
-        }
-      }
-    });
-
-    const emotionRadar = Object.entries(emotionAggregates).map(([emotion, data]) => ({
-      emotion,
-      intensity: data.total / data.count,
-      category: data.category as any,
-    }));
-
-    // Calculate theme bubbles
-    const themeSentiments: { [key: string]: number[] } = {};
-    
-    entries.forEach((e) => {
-      if (e.analyses.length > 0) {
-        const sentiment = (e.analyses[0].sentiment as any).score || 0;
-        const themes = e.analyses[0].keyThemes as string[];
-        
-        if (Array.isArray(themes)) {
-          themes.forEach((theme: string) => {
-            if (!themeSentiments[theme]) {
-              themeSentiments[theme] = [];
-            }
-            themeSentiments[theme].push(sentiment);
-          });
-        }
-      }
-    });
-
-    const themeBubbles = Object.entries(themeSentiments).map(([theme, sentiments]) => ({
-      theme,
-      count: sentiments.length,
-      avgSentiment: sentiments.reduce((a, b) => a + b, 0) / sentiments.length,
-    }));
-
-    // Calculate recovery metrics
-    const recoveryEvents: number[] = [];
-    let currentLowPoint: { index: number; score: number } | null = null;
-    
-    overallSentimentTrend.forEach((point, idx) => {
-      if (point.score < -0.3) {
-        if (!currentLowPoint || point.score < currentLowPoint.score) {
-          currentLowPoint = { index: idx, score: point.score };
-        }
-      } else if (currentLowPoint && point.score > 0) {
-        const recoveryDays = idx - currentLowPoint.index;
-        recoveryEvents.push(recoveryDays);
-        currentLowPoint = null;
-      }
-    });
-
-    const recoveryMetrics = {
-      averageRecoveryDays: recoveryEvents.length > 0 
-        ? recoveryEvents.reduce((a, b) => a + b, 0) / recoveryEvents.length 
-        : 0,
-      fastestRecoveryDays: recoveryEvents.length > 0 ? Math.min(...recoveryEvents) : 0,
-      slowestRecoveryDays: recoveryEvents.length > 0 ? Math.max(...recoveryEvents) : 0,
-      totalRecoveryEvents: recoveryEvents.length,
-      improvementTrend: 0, // Would need historical comparison
-    };
-
-    // Calculate pattern trends (weekly frequency over last 8 weeks)
-    const patternTrends = patterns.map((p) => {
-      const weeklyFrequency = new Array(8).fill(0);
-      const relatedIds = p.relatedEntryIds as string[];
-      
-      relatedIds.forEach((entryId) => {
-        const entry = entries.find(e => e.id === entryId);
-        if (entry) {
-          const weeksAgo = Math.floor(
-            (Date.now() - entry.createdAt.getTime()) / (7 * 24 * 60 * 60 * 1000)
-          );
-          if (weeksAgo < 8) {
-            weeklyFrequency[7 - weeksAgo] += 1;
-          }
-        }
-      });
-      
-      return {
-        patternId: p.id,
-        weeklyFrequency,
-      };
-    });
-
-    const insights: InsightData = {
-      emotionalTrends,
-      topPatterns: patterns.map((p) => ({
-        type: p.type as any,
-        description: p.description,
-        frequency: p.frequency,
-        relatedEntryIds: p.relatedEntryIds as string[],
-        firstDetected: p.firstDetected,
-        lastDetected: p.lastDetected,
-      })),
-      mostCommonDistortions,
-      overallSentimentTrend,
-      triggerTiming,
-      distortionImpacts,
-      emotionRadar,
-      themeBubbles,
-      recoveryMetrics,
-      patternTrends,
-    };
-
-    res.json(insights);
+    res.json(buildInsights(entries, patterns, timeZone));
   } catch (error) {
     next(error);
   }
@@ -428,71 +204,80 @@ export const detectPatterns = async (
   try {
     const userId = req.user!.userId;
     const { limit = 20 } = req.query;
+    const timeZone = resolveTimeZone(req.query.tz);
 
-    // Get recent entries
+    // Get recent entries with their latest analysis
     const entries = await prisma.journalEntry.findMany({
       where: { userId },
+      include: {
+        analyses: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: Number(limit),
     });
 
     if (entries.length < 3) {
-      res.json({ 
+      res.json({
         patterns: [],
-        message: 'Need at least 3 entries to detect patterns' 
+        message: 'Need at least 3 entries to detect patterns'
       });
       return;
     }
 
-    // Use Claude to find patterns
+    const existing = await prisma.pattern.findMany({ where: { userId } });
+
+    // Use Claude to find patterns, reading entries oldest first
+    const chronological = [...entries].reverse();
     const result = await claudeService.findPatterns(
-      entries.map(e => ({
+      chronological.map(e => ({
         id: e.id,
         content: e.content,
         title: e.title || undefined,
-        createdAt: e.createdAt
-      }))
+        createdAt: e.createdAt,
+        signals: e.analyses[0] ? readAnalysisSignals(e.analyses[0]) : undefined,
+      })),
+      { timeZone, previousDescriptions: existing.map((p) => p.description) }
     );
 
-    // Save detected patterns
-    const savedPatterns = await Promise.all(
-      result.patterns.map(async (p) => {
-        // Check if similar pattern exists
-        const existing = await prisma.pattern.findFirst({
-          where: {
-            userId,
-            type: p.type,
-            description: p.description,
-          },
-        });
+    // Dates come from the entries a pattern appears in. A pattern Claude described the same
+    // way before keeps its original first date.
+    const patternKey = (type: string, description: string) => `${type}:${description.toLowerCase()}`;
+    const previousFirstDates = new Map(existing.map((p) => [patternKey(p.type, p.description), p.firstDetected]));
+    const entryTimes = new Map(chronological.map((e) => [e.id, e.createdAt.getTime()]));
 
-        if (existing) {
-          // Update existing pattern
-          return prisma.pattern.update({
-            where: { id: existing.id },
-            data: {
-              frequency: existing.frequency + p.frequency,
-              relatedEntryIds: [...new Set([
-                ...(existing.relatedEntryIds as string[]),
-                ...p.relatedEntryIds,
-              ])],
-              lastDetected: new Date(),
-            },
-          });
-        }
+    const detected = result.patterns.map((p) => {
+      const times = p.relatedEntryIds.map((id) => entryTimes.get(id)!);
+      const earliest = new Date(Math.min(...times));
+      const previousFirst = previousFirstDates.get(patternKey(p.type, p.description));
 
-        // Create new pattern
-        return prisma.pattern.create({
-          data: {
-            userId,
-            type: p.type,
-            description: p.description,
-            frequency: p.frequency,
-            relatedEntryIds: p.relatedEntryIds,
-          },
-        });
-      })
-    );
+      return {
+        userId,
+        type: p.type,
+        description: p.description,
+        frequency: p.frequency,
+        relatedEntryIds: p.relatedEntryIds,
+        firstDetected: previousFirst && previousFirst < earliest ? previousFirst : earliest,
+        lastDetected: new Date(Math.max(...times)),
+      };
+    });
+
+    // Patterns describe the current entries, so each run replaces the previous set
+    // instead of piling up reworded duplicates
+    await prisma.$transaction([
+      prisma.pattern.deleteMany({ where: { userId } }),
+      ...(detected.length > 0 ? [prisma.pattern.createMany({ data: detected })] : []),
+    ]);
+
+    const savedPatterns = await prisma.pattern.findMany({
+      where: { userId },
+      orderBy: [
+        { frequency: 'desc' },
+        { lastDetected: 'desc' },
+      ],
+    });
 
     res.json({ patterns: savedPatterns });
   } catch (error) {
@@ -512,15 +297,32 @@ export const getPatterns = async (
   try {
     const userId = req.user!.userId;
 
-    const patterns = await prisma.pattern.findMany({
-      where: { userId },
-      orderBy: [
-        { frequency: 'desc' },
-        { lastDetected: 'desc' },
-      ],
-    });
+    const [patterns, analyzedEntryCount, latestAnalysis] = await Promise.all([
+      prisma.pattern.findMany({
+        where: { userId },
+        orderBy: [
+          { frequency: 'desc' },
+          { lastDetected: 'desc' },
+        ],
+      }),
+      prisma.journalEntry.count({ where: { userId, analyses: { some: {} } } }),
+      prisma.analysis.findFirst({
+        where: { entry: { userId } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      }),
+    ]);
 
-    res.json({ patterns });
+    // Every detection run recreates the patterns, so their creation time is when it last ran.
+    // Detection is due when nothing has been detected yet or entries were analyzed since then.
+    const lastRun = patterns.reduce<Date | null>(
+      (latest, p) => (!latest || p.createdAt > latest ? p.createdAt : latest),
+      null
+    );
+    const needsDetection = analyzedEntryCount >= 3 &&
+      (!lastRun || (latestAnalysis !== null && latestAnalysis.createdAt > lastRun));
+
+    res.json({ patterns, needsDetection });
   } catch (error) {
     next(error);
   }

@@ -6,6 +6,9 @@ interface CanvasInsightsProps {
   graph: CanvasGraph;
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const entriesText = (count: number) => `${count} ${count === 1 ? 'entry' : 'entries'}`;
+
 const CanvasInsights: React.FC<CanvasInsightsProps> = ({ graph }) => {
   // Analyze the graph to extract insights
   const insights = React.useMemo(() => {
@@ -54,9 +57,9 @@ const CanvasInsights: React.FC<CanvasInsightsProps> = ({ graph }) => {
             <Heart className="w-4 h-4 text-pink-600" />
             <h4 className="text-sm font-semibold text-gray-900">Top Emotion</h4>
           </div>
-          <p className="text-lg font-bold text-pink-600">{insights.topEmotion.label}</p>
+          <p className="text-lg font-bold text-pink-600">{capitalize(insights.topEmotion.label)}</p>
           <p className="text-xs text-gray-600 mt-1">
-            Appeared {insights.topEmotion.metadata?.frequency || 1} times
+            In {entriesText(insights.topEmotion.metadata?.frequency || 1)}
           </p>
         </div>
       )}
@@ -68,9 +71,9 @@ const CanvasInsights: React.FC<CanvasInsightsProps> = ({ graph }) => {
             <AlertTriangle className="w-4 h-4 text-orange-600" />
             <h4 className="text-sm font-semibold text-gray-900">Thinking Pattern</h4>
           </div>
-          <p className="text-lg font-bold text-orange-600">{insights.topDistortion.label}</p>
+          <p className="text-lg font-bold text-orange-600">{capitalize(insights.topDistortion.label)}</p>
           <p className="text-xs text-gray-600 mt-1">
-            Detected {insights.topDistortion.metadata?.frequency || 1} times
+            Detected in {entriesText(insights.topDistortion.metadata?.frequency || 1)}
           </p>
         </div>
       )}
@@ -86,7 +89,7 @@ const CanvasInsights: React.FC<CanvasInsightsProps> = ({ graph }) => {
             {insights.topThemes.map((theme, idx) => (
               <div key={theme.id} className="flex items-center justify-between">
                 <span className="text-sm text-gray-700">
-                  {idx + 1}. {theme.label}
+                  {idx + 1}. {capitalize(theme.label)}
                 </span>
                 <span className="text-xs text-gray-500 bg-white px-2 py-0.5 rounded">
                   {theme.metadata?.frequency}x

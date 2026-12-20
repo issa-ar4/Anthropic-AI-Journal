@@ -75,7 +75,7 @@ const NodeDetailPanel: React.FC<NodeDetailPanelProps> = ({ node, onClose }) => {
             <div className="flex items-center gap-2 text-sm">
               <TrendingUp size={16} className="text-gray-400" />
               <span className="text-gray-600">
-                Appears {node.metadata.frequency} times
+                Appears in {node.metadata.frequency} entries
               </span>
             </div>
           )}

@@ -11,9 +11,13 @@ interface ThemeContextBubblesProps {
   data: ThemeBubble[];
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export default function ThemeContextBubbles({ data }: ThemeContextBubblesProps) {
   const { positive, negative } = useMemo(() => {
-    const sorted = [...data].sort((a, b) => Math.abs(b.avgSentiment) - Math.abs(a.avgSentiment));
+    // Rank by how often a theme comes up, weighted by how strongly it moves your mood
+    const impact = (theme: ThemeBubble) => theme.count * Math.abs(theme.avgSentiment);
+    const sorted = [...data].sort((a, b) => impact(b) - impact(a) || b.count - a.count);
     
     return {
       positive: sorted.filter(t => t.avgSentiment > 0.1).slice(0, 8),
@@ -77,7 +81,7 @@ export default function ThemeContextBubbles({ data }: ThemeContextBubblesProps) 
           const size = getSize(theme.count, maxCount);
           const opacity = getOpacity(theme.avgSentiment);
           const collisionPadding = 10; // Extra space to prevent overlap
-          const textLines = splitTextForBubble(theme.theme, size);
+          const textLines = splitTextForBubble(capitalize(theme.theme), size);
           
           return (
             <div
@@ -112,8 +116,8 @@ export default function ThemeContextBubbles({ data }: ThemeContextBubblesProps) 
               </div>
               <div className="absolute -top-12 left-1/2 -translate-x-1/2 hidden group-hover:block z-20">
                 <div className="bg-gray-900 text-white text-xs rounded-lg px-3 py-2 whitespace-nowrap shadow-xl">
-                  <p className="font-bold mb-1">{theme.theme}</p>
-                  <p>Count: {theme.count}</p>
+                  <p className="font-bold mb-1">{capitalize(theme.theme)}</p>
+                  <p>Entries: {theme.count}</p>
                   <p>Sentiment: {theme.avgSentiment.toFixed(2)}</p>
                 </div>
               </div>
@@ -188,18 +192,18 @@ export default function ThemeContextBubbles({ data }: ThemeContextBubblesProps) 
         {negative.length > 0 && (
           <div className="bg-red-50 p-4 rounded-xl border border-red-100">
             <p className="text-sm font-semibold text-gray-900 mb-1">Top Energy Drain</p>
-            <p className="text-lg font-bold text-red-600">{negative[0].theme}</p>
+            <p className="text-lg font-bold text-red-600">{capitalize(negative[0].theme)}</p>
             <p className="text-xs text-gray-600 mt-1">
-              Appears {negative[0].count} times • Sentiment: {negative[0].avgSentiment.toFixed(2)}
+              Appears in {negative[0].count} {negative[0].count === 1 ? 'entry' : 'entries'} • Sentiment: {negative[0].avgSentiment.toFixed(2)}
             </p>
           </div>
         )}
         {positive.length > 0 && (
           <div className="bg-green-50 p-4 rounded-xl border border-green-100">
             <p className="text-sm font-semibold text-gray-900 mb-1">Top Energy Source</p>
-            <p className="text-lg font-bold text-green-600">{positive[0].theme}</p>
+            <p className="text-lg font-bold text-green-600">{capitalize(positive[0].theme)}</p>
             <p className="text-xs text-gray-600 mt-1">
-              Appears {positive[0].count} times • Sentiment: {positive[0].avgSentiment.toFixed(2)}
+              Appears in {positive[0].count} {positive[0].count === 1 ? 'entry' : 'entries'} • Sentiment: {positive[0].avgSentiment.toFixed(2)}
             </p>
           </div>
         )}

@@ -24,8 +24,10 @@ interface EmotionVolatility {
   volatilityScore: number; // 0-100
   avgIntensity: number;
   peakIntensity: number;
-  daysPresent: number;
+  entriesPresent: number;
 }
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotionClick }) => {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -63,7 +65,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
         volatilityScore: Math.round(volatilityScore),
         avgIntensity: Math.round(avg),
         peakIntensity: Math.max(...intensities),
-        daysPresent: intensities.length,
+        entriesPresent: intensities.length,
       });
     });
     
@@ -161,7 +163,9 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
     const container = containerRef.current;
     if (!container) return;
 
-    const width = container.clientWidth;
+    // clientWidth includes the card's padding, which pushed the chart past its right edge
+    const { paddingLeft, paddingRight } = getComputedStyle(container);
+    const width = container.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
     const height = 350;
     const margin = { top: 20, right: 20, bottom: 40, left: 180 };
     const innerWidth = width - margin.left - margin.right;
@@ -191,7 +195,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
 
     // Draw Y axis (emotion names)
     g.append('g')
-      .call(d3.axisLeft(yScale))
+      .call(d3.axisLeft(yScale).tickFormat(capitalize))
       .selectAll('text')
       .style('font-size', '13px')
       .style('font-weight', '600');
@@ -316,7 +320,13 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                 Which emotions swing the most? High volatility means unpredictable intensity changes.
               </p>
             </div>
-            <svg ref={svgRef} />
+            {volatilityData.length > 0 ? (
+              <svg ref={svgRef} />
+            ) : (
+              <p className="text-center text-gray-500 py-8">
+                Volatility appears once an emotion shows up in at least two analyzed entries
+              </p>
+            )}
           </div>
 
           {/* Volatility Details Grid */}
@@ -333,7 +343,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                   }}
                 >
                   <div className="flex items-start justify-between mb-3">
-                    <h4 className="font-bold text-lg text-gray-900">{emotion.emotion}</h4>
+                    <h4 className="font-bold text-lg text-gray-900">{capitalize(emotion.emotion)}</h4>
                     <div className={`px-2 py-1 rounded-lg text-xs font-bold ${level.color} bg-white`}>
                       {emotion.volatilityScore}
                     </div>
@@ -354,8 +364,8 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                       <p className="font-bold text-gray-900">{emotion.peakIntensity}/100</p>
                     </div>
                     <div className="col-span-2">
-                      <p className="text-gray-500 mb-1">Days Present</p>
-                      <p className="font-bold text-gray-900">{emotion.daysPresent} days</p>
+                      <p className="text-gray-500 mb-1">Present In</p>
+                      <p className="font-bold text-gray-900">{emotion.entriesPresent} entries</p>
                     </div>
                   </div>
                 </div>
@@ -378,7 +388,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                 <strong>What you're seeing:</strong> These are your most common emotional sequences - how one feeling tends to lead to another.
               </p>
               <p>
-                <strong>How to read it:</strong> "Anxiety → Loneliness" means that on days when you felt anxiety, loneliness often followed on the next day.
+                <strong>How to read it:</strong> "Anxiety → Loneliness" means that after an entry dominated by anxiety, loneliness often led your next entry.
               </p>
               <p>
                 <strong>Why it matters:</strong> Understanding these patterns helps you:
@@ -412,7 +422,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                   >
                     <div className="flex items-center gap-3 flex-1">
                       <div className="px-4 py-2 bg-white rounded-lg border-2 border-purple-300">
-                        <span className="font-bold text-gray-900">{transition.from}</span>
+                        <span className="font-bold text-gray-900">{capitalize(transition.from)}</span>
                       </div>
                       <div className="flex-1 flex items-center gap-2">
                         <div className="flex-1 h-0.5 bg-gradient-to-r from-purple-300 to-blue-300"></div>
@@ -420,7 +430,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                         <div className="flex-1 h-0.5 bg-gradient-to-r from-blue-300 to-purple-300"></div>
                       </div>
                       <div className="px-4 py-2 bg-white rounded-lg border-2 border-blue-300">
-                        <span className="font-bold text-gray-900">{transition.to}</span>
+                        <span className="font-bold text-gray-900">{capitalize(transition.to)}</span>
                       </div>
                     </div>
                     <div className="text-right">
@@ -456,7 +466,7 @@ export const EmotionTimeline: React.FC<EmotionTimelineProps> = ({ data, onEmotio
                 className="bg-white rounded-xl p-4 border border-indigo-200"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-gray-900">{change.emotion}</span>
+                  <span className="font-semibold text-gray-900">{capitalize(change.emotion)}</span>
                   {change.direction === 'up' ? (
                     <TrendingUp className="w-5 h-5 text-red-500" />
                   ) : (

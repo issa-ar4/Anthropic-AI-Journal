@@ -4,6 +4,7 @@ import { Heart, Info } from 'lucide-react';
 interface EmotionRadarData {
   emotion: string;
   intensity: number;
+  count: number;
   category: 'positive' | 'negative' | 'neutral';
 }
 
@@ -11,35 +12,41 @@ interface EmotionalRadarChartProps {
   data: EmotionRadarData[];
 }
 
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export default function EmotionalRadarChart({ data }: EmotionalRadarChartProps) {
-  // Take top 6 emotions by intensity
-  const topEmotions = [...data]
-    .sort((a, b) => b.intensity - a.intensity)
-    .slice(0, 6);
+  // Emotions arrive ordered by how many entries they appear in, so the chart shows what
+  // comes up most often rather than whichever single entry was most intense
+  const topEmotions = data.slice(0, 6);
 
   const getEmotionalBalance = () => {
-    const positive = topEmotions.filter(e => e.category === 'positive');
-    const negative = topEmotions.filter(e => e.category === 'negative');
-    const neutral = topEmotions.filter(e => e.category === 'neutral');
-    
-    const positiveIntensity = positive.reduce((sum, e) => sum + e.intensity, 0);
-    const negativeIntensity = negative.reduce((sum, e) => sum + e.intensity, 0);
-    
+    const positive = data.filter(e => e.category === 'positive');
+    const negative = data.filter(e => e.category === 'negative');
+    const neutral = data.filter(e => e.category === 'neutral');
+
+    // Weigh every emotion by how strongly and how often it was felt
+    const weightOf = (emotions: EmotionRadarData[]) =>
+      emotions.reduce((sum, e) => sum + e.intensity * e.count, 0);
+    const positiveWeight = weightOf(positive);
+    const negativeWeight = weightOf(negative);
+    const totalWeight = positiveWeight + negativeWeight;
+
     return {
       positive: positive.length,
       negative: negative.length,
       neutral: neutral.length,
-      balance: positiveIntensity - negativeIntensity,
+      // From -1 (all negative) to 1 (all positive)
+      balance: totalWeight > 0 ? (positiveWeight - negativeWeight) / totalWeight : 0,
     };
   };
 
   const balance = getEmotionalBalance();
 
   const getBalanceMessage = () => {
-    if (balance.balance > 50) return { text: 'Predominantly positive', color: 'text-green-600', bg: 'bg-green-50' };
-    if (balance.balance > 10) return { text: 'Slightly positive', color: 'text-green-500', bg: 'bg-green-50' };
-    if (balance.balance > -10) return { text: 'Balanced', color: 'text-blue-600', bg: 'bg-blue-50' };
-    if (balance.balance > -50) return { text: 'Slightly negative', color: 'text-amber-600', bg: 'bg-amber-50' };
+    if (balance.balance > 0.4) return { text: 'Predominantly positive', color: 'text-green-600', bg: 'bg-green-50' };
+    if (balance.balance > 0.1) return { text: 'Slightly positive', color: 'text-green-500', bg: 'bg-green-50' };
+    if (balance.balance >= -0.1) return { text: 'Balanced', color: 'text-blue-600', bg: 'bg-blue-50' };
+    if (balance.balance >= -0.4) return { text: 'Slightly negative', color: 'text-amber-600', bg: 'bg-amber-50' };
     return { text: 'Predominantly negative', color: 'text-red-600', bg: 'bg-red-50' };
   };
 
@@ -75,9 +82,10 @@ export default function EmotionalRadarChart({ data }: EmotionalRadarChartProps) 
           <ResponsiveContainer width="100%" height={450}>
             <RadarChart data={topEmotions} outerRadius="75%" margin={{ top: 20, right: 40, bottom: 20, left: 40 }}>
               <PolarGrid stroke="#e5e7eb" />
-              <PolarAngleAxis 
-                dataKey="emotion" 
+              <PolarAngleAxis
+                dataKey="emotion"
                 tick={{ fontSize: 12, fill: '#6b7280' }}
+                tickFormatter={capitalize}
                 tickLine={false}
               />
               <PolarRadiusAxis 
@@ -91,9 +99,12 @@ export default function EmotionalRadarChart({ data }: EmotionalRadarChartProps) 
                     const data = payload[0].payload as EmotionRadarData;
                     return (
                       <div className="bg-white p-3 rounded-lg shadow-lg border border-gray-200">
-                        <p className="font-semibold text-sm mb-1">{data.emotion}</p>
+                        <p className="font-semibold text-sm mb-1">{capitalize(data.emotion)}</p>
                         <p className="text-xs text-gray-600">
-                          Intensity: <span className="font-bold">{data.intensity.toFixed(0)}</span>/100
+                          Avg intensity: <span className="font-bold">{data.intensity.toFixed(0)}</span>/100
+                        </p>
+                        <p className="text-xs text-gray-600">
+                          Entries: <span className="font-bold">{data.count}</span>
                         </p>
                         <p className="text-xs text-gray-600 capitalize">
                           Type: <span className="font-bold">{data.category}</span>
@@ -125,7 +136,7 @@ export default function EmotionalRadarChart({ data }: EmotionalRadarChartProps) 
                 {balanceMsg.text}
               </p>
               <p className="text-xs text-gray-600 mt-1">
-                {balance.positive} positive, {balance.negative} negative, {balance.neutral} neutral
+                {balance.positive} positive, {balance.negative} negative, {balance.neutral} neutral emotions
               </p>
             </div>
 
@@ -151,10 +162,10 @@ export default function EmotionalRadarChart({ data }: EmotionalRadarChartProps) 
                 <p className="text-sm font-semibold text-gray-900">Dominant Emotion</p>
               </div>
               <p className="text-lg font-bold text-indigo-600">
-                {topEmotions[0].emotion}
+                {capitalize(topEmotions[0].emotion)}
               </p>
               <p className="text-xs text-gray-600 mt-1">
-                Intensity: {topEmotions[0].intensity.toFixed(0)}/100
+                In {topEmotions[0].count} {topEmotions[0].count === 1 ? 'entry' : 'entries'} • Avg intensity {topEmotions[0].intensity.toFixed(0)}/100
               </p>
             </div>
           </div>

@@ -5,7 +5,7 @@ interface RecoveryMetrics {
   fastestRecoveryDays: number;
   slowestRecoveryDays: number;
   totalRecoveryEvents: number;
-  improvementTrend: number; // Percentage change in recovery speed
+  improvementTrend: number | null; // Percentage change in recovery speed, null until there are enough recoveries
 }
 
 interface RecoveryRateCardProps {
@@ -20,6 +20,7 @@ export default function RecoveryRateCard({ data }: RecoveryRateCardProps) {
     totalRecoveryEvents,
     improvementTrend,
   } = data;
+  const trend = improvementTrend ?? 0;
 
   const getDaysText = (days: number) => {
     if (days < 1) {
@@ -98,16 +99,18 @@ export default function RecoveryRateCard({ data }: RecoveryRateCardProps) {
               <p className="text-xs text-gray-600 mt-1">Longest duration</p>
             </div>
 
-            <div className={`bg-gradient-to-br ${improvementTrend > 0 ? 'from-blue-50 to-indigo-50' : 'from-gray-50 to-slate-50'} p-4 rounded-xl border ${improvementTrend > 0 ? 'border-blue-200' : 'border-gray-200'}`}>
+            <div className={`bg-gradient-to-br ${trend > 0 ? 'from-blue-50 to-indigo-50' : 'from-gray-50 to-slate-50'} p-4 rounded-xl border ${trend > 0 ? 'border-blue-200' : 'border-gray-200'}`}>
               <div className="flex items-center gap-2 mb-2">
-                <TrendingUp className={`w-4 h-4 ${improvementTrend > 0 ? 'text-blue-600' : 'text-gray-600'}`} />
+                <TrendingUp className={`w-4 h-4 ${trend > 0 ? 'text-blue-600' : 'text-gray-600'}`} />
                 <p className="text-xs font-semibold text-gray-700">Trend</p>
               </div>
-              <p className={`text-2xl font-bold ${improvementTrend > 0 ? 'text-blue-600' : improvementTrend < 0 ? 'text-red-600' : 'text-gray-600'}`}>
-                {improvementTrend > 0 ? '+' : ''}{improvementTrend.toFixed(0)}%
+              <p className={`text-2xl font-bold ${trend > 0 ? 'text-blue-600' : trend < 0 ? 'text-red-600' : 'text-gray-600'}`}>
+                {improvementTrend === null ? '—' : `${trend > 0 ? '+' : ''}${trend.toFixed(0)}%`}
               </p>
               <p className="text-xs text-gray-600 mt-1">
-                {improvementTrend > 0 ? 'Getting faster' : improvementTrend < 0 ? 'Getting slower' : 'Stable'}
+                {improvementTrend === null
+                  ? 'Needs more recoveries to compare'
+                  : trend > 0 ? 'Getting faster' : trend < 0 ? 'Getting slower' : 'Stable'}
               </p>
             </div>
           </div>
@@ -129,7 +132,7 @@ export default function RecoveryRateCard({ data }: RecoveryRateCardProps) {
               </div>
             </div>
 
-            {improvementTrend > 10 && (
+            {trend > 10 && (
               <div className="bg-green-50 p-4 rounded-xl border border-green-200">
                 <div className="flex gap-3">
                   <div className="p-2 bg-green-100 rounded-lg h-fit">
@@ -138,7 +141,7 @@ export default function RecoveryRateCard({ data }: RecoveryRateCardProps) {
                   <div>
                     <p className="text-sm font-semibold text-green-900 mb-1">Great Progress!</p>
                     <p className="text-xs text-gray-700">
-                      Your recovery time is improving by {improvementTrend.toFixed(0)}%. The journaling practice is working!
+                      Your recovery time is improving by {trend.toFixed(0)}%. The journaling practice is working!
                     </p>
                   </div>
                 </div>

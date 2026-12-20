@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { analysisService } from '../services/analysisService';
-import { Loader2, TrendingUp, Brain, AlertCircle } from 'lucide-react';
+import { Loader2, TrendingUp, Brain, AlertCircle, RefreshCw } from 'lucide-react';
 import EmotionalTrendsChart from '../components/analysis/EmotionalTrendsChart';
 import PatternList from '../components/analysis/PatternList';
 import InsightsSummary from '../components/analysis/InsightsSummary';
@@ -13,18 +13,56 @@ import EmotionalRadarChart from '../components/analysis/EmotionalRadarChart';
 import ThemeContextBubbles from '../components/analysis/ThemeContextBubbles';
 import RecoveryRateCard from '../components/analysis/RecoveryRateCard';
 
+// Days and hours are counted on the user's clock, not the server's
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const DETECT_PATTERNS_KEY = ['detectPatterns'];
+
 export default function InsightsPage() {
   const [dateRange, setDateRange] = useState(30);
+  const queryClient = useQueryClient();
 
   const { data: insights, isLoading: insightsLoading } = useQuery({
     queryKey: ['insights', dateRange],
-    queryFn: () => analysisService.getInsights(dateRange),
+    queryFn: () => analysisService.getInsights(dateRange, timeZone),
   });
 
   const { data: patternsData, isLoading: patternsLoading } = useQuery({
     queryKey: ['patterns'],
     queryFn: () => analysisService.getPatterns(),
   });
+
+  const { mutate: detectPatterns } = useMutation({
+    mutationKey: DETECT_PATTERNS_KEY,
+    mutationFn: () => analysisService.detectPatterns(timeZone),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['patterns'] });
+      queryClient.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+
+  // Read detection progress from the shared mutation cache rather than useMutation's result.
+  // That result stops updating when React StrictMode replays effects while a detection
+  // started on mount is in flight, which left the spinner running forever.
+  const isDetectingPatterns = useIsMutating({ mutationKey: DETECT_PATTERNS_KEY }) > 0;
+  const detectionErrors = useMutationState({
+    filters: { mutationKey: DETECT_PATTERNS_KEY },
+    select: (mutation) => mutation.state.error,
+  });
+  const lastDetectionError = detectionErrors[detectionErrors.length - 1] as any;
+
+  // Detect patterns automatically (once per visit) when entries were analyzed since the
+  // last run, unless a detection is already running
+  const autoDetectStarted = useRef(false);
+  useEffect(() => {
+    if (
+      patternsData?.needsDetection &&
+      !autoDetectStarted.current &&
+      queryClient.isMutating({ mutationKey: DETECT_PATTERNS_KEY }) === 0
+    ) {
+      autoDetectStarted.current = true;
+      detectPatterns();
+    }
+  }, [patternsData?.needsDetection, detectPatterns, queryClient]);
 
   const isLoading = insightsLoading || patternsLoading;
 
@@ -108,7 +146,11 @@ export default function InsightsPage() {
             <div>
               <p className="text-sm text-gray-600 font-medium mb-1">Patterns Detected</p>
               <p className="text-3xl font-bold text-gray-900">
-                {patternsData?.patterns.length || 0}
+                {isDetectingPatterns ? (
+                  <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
+                ) : (
+                  patternsData?.patterns.length || 0
+                )}
               </p>
             </div>
           </div>
@@ -120,9 +162,9 @@ export default function InsightsPage() {
               <AlertCircle className="w-6 h-6 text-white" />
             </div>
             <div>
-              <p className="text-sm text-gray-600">Common Patterns</p>
+              <p className="text-sm text-gray-600">Distortion Types</p>
               <p className="text-2xl font-bold text-gray-900">
-                {insights?.mostCommonDistortions.length || 0}
+                {insights?.distortionImpacts?.length || 0}
               </p>
             </div>
           </div>
@@ -175,20 +217,43 @@ export default function InsightsPage() {
       {insights && <div className="mt-10"><EmotionalTrendsChart data={insights} /></div>}
 
       {/* Patterns with Trends */}
-      {patternsData && patternsData.patterns.length > 0 && (
-        <div className="mt-10 bg-white p-8 rounded-2xl shadow-lg border border-gray-100">
-          <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
+      <div className="mt-10 bg-white p-8 rounded-2xl shadow-lg border border-gray-100">
+        <div className="flex items-center justify-between mb-6">
+          <h2 className="text-2xl font-bold flex items-center gap-3">
             <div className="p-2 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl">
               <Brain className="w-6 h-6 text-white" />
             </div>
             Detected Patterns
           </h2>
-          <PatternList 
-            patterns={patternsData.patterns} 
-            patternTrends={insights?.patternTrends}
-          />
+          <button
+            onClick={() => detectPatterns()}
+            disabled={isDetectingPatterns}
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-purple-700 bg-purple-50 rounded-lg hover:bg-purple-100 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+          >
+            <RefreshCw className={`w-4 h-4 ${isDetectingPatterns ? 'animate-spin' : ''}`} />
+            {isDetectingPatterns ? 'Detecting...' : 'Refresh patterns'}
+          </button>
         </div>
-      )}
+        {isDetectingPatterns ? (
+          <div className="flex items-center justify-center gap-3 py-12 text-gray-600">
+            <Loader2 className="w-6 h-6 animate-spin text-purple-600" />
+            Looking for patterns across your entries...
+          </div>
+        ) : (
+          <>
+            {lastDetectionError && (
+              <p className="mb-4 text-sm text-red-600">
+                Pattern detection failed: {lastDetectionError.response?.data?.error || lastDetectionError.message}.
+                Try refreshing again in a moment.
+              </p>
+            )}
+            <PatternList
+              patterns={patternsData?.patterns ?? []}
+              patternTrends={insights?.patternTrends}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

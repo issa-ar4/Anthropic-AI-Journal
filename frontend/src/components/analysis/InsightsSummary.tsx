@@ -1,5 +1,6 @@
 import { InsightData } from '../../types/analysis.types';
 import { Sparkles, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { format, isSameDay } from 'date-fns';
 
 interface InsightsSummaryProps {
   data: InsightData;
@@ -13,14 +14,20 @@ export default function InsightsSummary({ data }: InsightsSummaryProps) {
   const olderSentiment = data.overallSentimentTrend.slice(0, -7).reduce((sum, day) => sum + day.score, 0) / (data.overallSentimentTrend.length - 7);
   const sentimentTrend = recentSentiment - olderSentiment;
 
-  // Get most common emotion
-  const emotionCounts: { [key: string]: number } = {};
-  data.emotionalTrends.forEach(day => {
-    Object.entries(day.emotions).forEach(([emotion, intensity]) => {
-      emotionCounts[emotion] = (emotionCounts[emotion] || 0) + intensity;
-    });
-  });
-  const topEmotion = Object.entries(emotionCounts).sort((a, b) => b[1] - a[1])[0];
+  // Describe the dates the entries actually cover (each trend point is one entry, not one day)
+  const firstPoint = data.overallSentimentTrend[0];
+  const lastPoint = data.overallSentimentTrend[data.overallSentimentTrend.length - 1];
+  let entrySpan = '';
+  if (firstPoint && lastPoint) {
+    const first = new Date(firstPoint.timestamp);
+    const last = new Date(lastPoint.timestamp);
+    entrySpan = isSameDay(first, last)
+      ? ` from ${format(first, 'MMM d')}`
+      : ` from ${format(first, 'MMM d')} to ${format(last, 'MMM d')}`;
+  }
+
+  // Same ranking as the Emotional Balance chart: the emotion found in the most entries
+  const topEmotion = data.emotionRadar?.[0];
 
   // Get most common distortion
   const topDistortion = data.mostCommonDistortions[0];
@@ -62,7 +69,7 @@ export default function InsightsSummary({ data }: InsightsSummaryProps) {
 
       <div className="space-y-4 text-gray-800 leading-relaxed">
         <p className="text-lg">
-          Over the past {totalEntries} days, your emotional state has been{' '}
+          Across your {totalEntries} analyzed {totalEntries === 1 ? 'entry' : 'entries'}{entrySpan}, your emotional state has been{' '}
           <span className="font-semibold text-purple-700">
             {getSentimentDescription(avgSentiment)}
           </span>
@@ -80,8 +87,8 @@ export default function InsightsSummary({ data }: InsightsSummaryProps) {
         {topEmotion && (
           <p className="text-lg">
             Your most prominent emotion has been{' '}
-            <span className="font-semibold text-blue-700 capitalize">{topEmotion[0]}</span>
-            , appearing frequently throughout your journal entries.
+            <span className="font-semibold text-blue-700 capitalize">{topEmotion.emotion}</span>
+            , present in {topEmotion.count} of your {totalEntries} {totalEntries === 1 ? 'entry' : 'entries'}.
           </p>
         )}
 

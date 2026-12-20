@@ -13,14 +13,12 @@ interface DistortionImpactChartProps {
 }
 
 export default function DistortionImpactChart({ data }: DistortionImpactChartProps) {
-  // Sort by average sentiment (most negative first), take top 5, and convert to positive values for display
+  // Rank by overall impact: how many entries a distortion appears in, weighted by how negative
+  // those entries were, so a distortion seen once on a bad day doesn't top the list
   const sortedData = [...data]
-    .sort((a, b) => a.avgSentiment - b.avgSentiment)
-    .slice(0, 5) // Only take top 5 most impactful distortions
-    .map(item => ({
-      ...item,
-      displayValue: Math.abs(item.avgSentiment) // Convert to positive for bar display
-    }));
+    .filter(item => item.severity > 0)
+    .sort((a, b) => b.severity - a.severity || b.count - a.count)
+    .slice(0, 5); // Only take top 5 most impactful distortions
 
   const getBarColor = (sentiment: number) => {
     if (sentiment < -0.6) return '#dc2626'; // red-600
@@ -106,7 +104,7 @@ export default function DistortionImpactChart({ data }: DistortionImpactChartPro
               {mostImpactful.type}
             </p>
             <p className="text-xs text-gray-500">
-              {mostImpactful.avgSentiment.toFixed(2)} avg sentiment
+              In {mostImpactful.count} {mostImpactful.count === 1 ? 'entry' : 'entries'} • {mostImpactful.avgSentiment.toFixed(2)} avg sentiment
             </p>
           </div>
         )}
@@ -145,13 +143,16 @@ export default function DistortionImpactChart({ data }: DistortionImpactChartPro
                         <p className="text-xs text-gray-600">
                           Severity: <span className="font-bold">{getSeverityLabel(data.avgSentiment)}</span>
                         </p>
+                        <p className="text-xs text-gray-600">
+                          Impact: <span className="font-bold">{data.severity.toFixed(2)}</span>
+                        </p>
                       </div>
                     );
                   }
                   return null;
                 }}
               />
-              <Bar dataKey="displayValue" radius={[0, 4, 4, 0]}>
+              <Bar dataKey="severity" radius={[0, 4, 4, 0]}>
                 {sortedData.map((entry, index) => (
                   <Cell key={`cell-${index}`} fill={getBarColor(entry.avgSentiment)} />
                 ))}
@@ -201,8 +202,8 @@ export default function DistortionImpactChart({ data }: DistortionImpactChartPro
                 </div>
               </div>
               <p className="text-[11px] text-gray-600 mt-3 leading-relaxed">
-                <span className="font-semibold">Bar length</span> shows the negative impact on your emotional state. 
-                <span className="font-semibold"> Colors</span> indicate severity based on average sentiment scores across entries. 
+                <span className="font-semibold">Bar length</span> shows overall impact: how many entries a distortion appears in, weighted by how negative those entries were.
+                <span className="font-semibold"> Colors</span> indicate severity based on average sentiment scores across entries.
                 Longer bars with darker colors require more attention.
               </p>
             </div>
@@ -233,7 +234,7 @@ export default function DistortionImpactChart({ data }: DistortionImpactChartPro
                 <div>
                   <p className="text-sm font-semibold text-gray-900 mb-1">Total Patterns</p>
                   <p className="text-xs text-gray-600">
-                    Showing top 5 of {data.length} different cognitive distortion types 
+                    Showing the top {sortedData.length} of {data.length} different cognitive distortion types
                     detected across your entries
                   </p>
                 </div>
@@ -244,7 +245,11 @@ export default function DistortionImpactChart({ data }: DistortionImpactChartPro
       ) : (
         <div className="text-center py-12 text-gray-500">
           <AlertTriangle className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-          <p>No cognitive distortions detected yet</p>
+          <p>
+            {data.length > 0
+              ? 'None of your distortions are linked to low moods right now'
+              : 'No cognitive distortions detected yet'}
+          </p>
         </div>
       )}
     </div>

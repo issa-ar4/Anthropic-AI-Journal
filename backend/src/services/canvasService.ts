@@ -1,6 +1,18 @@
 import { prisma } from '../lib/prisma.js';
 import { CanvasGraph, CanvasNode, CanvasEdge, GraphGenerationOptions } from '../types/canvas.types.js';
+import { readAnalysisSignals } from './insightsService.js';
+import { normalizeDistortion } from './labelNormalizer.js';
 
+const toSlug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/**
+ * Pattern descriptions are full sentences, so nodes show a short version (the detail panel has the rest)
+ */
+const shortenLabel = (text: string, maxLength = 30) => {
+  if (text.length <= maxLength) return text;
+  const cut = text.lastIndexOf(' ', maxLength);
+  return `${text.slice(0, cut > 0 ? cut : maxLength)}…`;
+};
 
 export class CanvasService {
   /**
@@ -69,32 +81,26 @@ export class CanvasService {
         nodes.push(node);
         nodeMap.set(node.id, node);
 
+        // Emotions and themes mapped onto the shared vocabulary, so naming variants
+        // ("Mild Anxiety", "anxiety") become one node, counted once per entry
+        const signals = analysis ? readAnalysisSignals(analysis) : null;
+
         // 2. Add emotion nodes from analysis
-        if (includeEmotions && analysis) {
-          const emotions = analysis.emotions as any;
-          
-          // Handle both array of strings and array of objects
-          const emotionList = Array.isArray(emotions) 
-            ? emotions.map(e => typeof e === 'string' ? { name: e, intensity: 50, category: 'neutral' } : e)
-            : [];
-          
-          for (const emotion of emotionList) {
-            const emotionName = typeof emotion === 'string' ? emotion : emotion.name;
-            if (!emotionName) continue;
-            
-            const emotionId = `emotion-${emotionName.toLowerCase()}`;
-            
+        if (includeEmotions && signals) {
+          for (const emotion of signals.emotions) {
+            const emotionId = `emotion-${toSlug(emotion.name)}`;
+
             // Create or get emotion node
             if (!nodeMap.has(emotionId)) {
               const emotionNode: CanvasNode = {
                 id: emotionId,
                 type: 'emotion',
-                label: emotionName,
+                label: emotion.name,
                 metadata: {
                   intensity: emotion.intensity || 50,
-                  category: emotion.category || 'neutral',
+                  category: emotion.category,
                   frequency: 1,
-                  color: this.getEmotionColor(emotion.category || 'neutral'),
+                  color: this.getEmotionColor(emotion.category),
                   size: 1,
                 },
                 createdAt: entry.createdAt,
@@ -110,25 +116,21 @@ export class CanvasService {
             }
 
             // Create edge
-            const intensity = typeof emotion === 'object' ? emotion.intensity : 50;
             edges.push({
               id: `${node.id}-${emotionId}`,
               sourceId: node.id,
               targetId: emotionId,
               type: 'contains',
-              weight: (intensity || 50) / 100,
+              weight: (emotion.intensity || 50) / 100,
               createdAt: entry.createdAt,
             });
           }
         }
 
         // 3. Add theme nodes
-        if (includeThemes && analysis) {
-          const themes = Array.isArray(analysis.keyThemes) ? analysis.keyThemes as string[] : [];
-          
-          for (const theme of themes) {
-            if (!theme || typeof theme !== 'string') continue;
-            const themeId = `theme-${theme.toLowerCase().replace(/\s+/g, '-')}`;
+        if (includeThemes && signals) {
+          for (const theme of signals.themes) {
+            const themeId = `theme-${toSlug(theme)}`;
             
             if (!nodeMap.has(themeId)) {
               const themeNode: CanvasNode = {
@@ -164,17 +166,20 @@ export class CanvasService {
 
         // 4. Add distortion nodes
         if (includeDistortions && analysis) {
-          const distortions = Array.isArray(analysis.cognitiveDistortions) 
+          const distortions = Array.isArray(analysis.cognitiveDistortions)
             ? analysis.cognitiveDistortions as any[]
             : [];
-          
+          const seenInEntry = new Set<string>();
+
           for (const distortion of distortions) {
-            // Handle both string and object formats
-            const distortionType = typeof distortion === 'string' ? distortion : distortion?.type;
-            // Skip if distortionType is invalid (null, undefined, empty string)
-            if (!distortionType || typeof distortionType !== 'string' || distortionType.trim() === '') continue;
-            
-            const distortionId = `distortion-${distortionType.toLowerCase().replace(/\s+/g, '-')}`;
+            // Handle both string and object formats, merging naming variants
+            // ("Catastrophizing (mild)" is catastrophizing)
+            const distortionType = normalizeDistortion(typeof distortion === 'string' ? distortion : distortion?.type);
+            // Skip invalid types and repeats of the same distortion within one entry
+            if (!distortionType || seenInEntry.has(distortionType)) continue;
+            seenInEntry.add(distortionType);
+
+            const distortionId = `distortion-${toSlug(distortionType)}`;
             
             if (!nodeMap.has(distortionId)) {
               const distortionNode: CanvasNode = {
@@ -247,7 +252,7 @@ export class CanvasService {
         const patternNode: CanvasNode = {
           id: `pattern-${pattern.id}`,
           type: 'pattern',
-          label: pattern.type.replace('_', ' '),
+          label: shortenLabel(pattern.description),
           description: pattern.description,
           metadata: {
             patternType: pattern.type,
@@ -443,8 +448,10 @@ export class CanvasService {
     // Filter edges by minimum weight
     const filteredEdges = edges.filter(e => e.weight >= minConnectionWeight);
 
+    // All nodes are returned (entries are already capped by maxNodes). Cutting the list here
+    // dropped every emotion, theme and distortion first seen in later entries.
     return {
-      nodes: nodes.slice(0, maxNodes),
+      nodes,
       edges: filteredEdges,
       metadata: {
         timeRange,
@@ -589,54 +596,17 @@ export class CanvasService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Group emotions by date
-    const emotionsByDate = new Map<string, Map<string, number[]>>();
-
-    entries.forEach(entry => {
-      if (entry.analyses.length === 0) return;
-
-      const date = entry.createdAt.toISOString().split('T')[0];
-      const emotions = entry.analyses[0].emotions as any[];
-
-      if (!emotionsByDate.has(date)) {
-        emotionsByDate.set(date, new Map());
-      }
-
-      const dateEmotions = emotionsByDate.get(date)!;
-
-      if (Array.isArray(emotions)) {
-        emotions.forEach((emotion: any) => {
-          const name = typeof emotion === 'string' ? emotion : emotion.name;
-          const intensity = typeof emotion === 'object' ? emotion.intensity : 50;
-
-          if (!name) return;
-
-          if (!dateEmotions.has(name)) {
-            dateEmotions.set(name, []);
-          }
-          dateEmotions.get(name)!.push(intensity);
-        });
-      }
-    });
-
-    // Calculate averages and trends
-    const timeline: { date: string; emotions: any[] }[] = [];
-    const allDates = Array.from(emotionsByDate.keys()).sort();
-
-    for (const date of allDates) {
-      const dateEmotions = emotionsByDate.get(date)!;
-      const emotions: any[] = [];
-
-      dateEmotions.forEach((intensities, name) => {
-        const avgIntensity = intensities.reduce((a, b) => a + b, 0) / intensities.length;
-        emotions.push({
+    // One point per analyzed entry rather than per day. Averaging by day hid every change
+    // between entries written on the same day, which left volatility and transitions empty.
+    const timeline: { date: string; emotions: any[] }[] = entries
+      .filter(entry => entry.analyses.length > 0)
+      .map(entry => ({
+        date: entry.createdAt.toISOString(),
+        emotions: readAnalysisSignals(entry.analyses[0]).emotions.map(({ name, intensity }) => ({
           name,
-          intensity: Math.round(avgIntensity),
-        });
-      });
-
-      timeline.push({ date, emotions });
-    }
+          intensity: Math.round(intensity),
+        })),
+      }));
 
     // Calculate trends for each emotion
     const emotionTrends = new Map<string, 'up' | 'down' | 'stable'>();
@@ -707,77 +677,68 @@ export class CanvasService {
       take: 10,
     });
 
-    // Build tree structure: emotion -> themes -> distortions -> patterns
+    // Build tree structure: emotion -> themes -> distortions -> patterns, counting how many
+    // entries each link shows up in
     const emotionMap = new Map<string, {
-      triggers: Set<string>;
-      distortions: Set<string>;
-      patterns: Set<string>;
+      triggers: Map<string, number>;
+      distortions: Map<string, number>;
+      patterns: Map<string, number>;
       entryIds: string[];
     }>();
+    const addCount = (counts: Map<string, number>, label: string, amount = 1) => {
+      counts.set(label, (counts.get(label) || 0) + amount);
+    };
 
     entries.forEach(entry => {
       if (entry.analyses.length === 0) return;
 
-      const analysis = entry.analyses[0];
-      const emotions = analysis.emotions as any[];
-      const themes = Array.isArray(analysis.keyThemes) ? analysis.keyThemes as string[] : [];
-      const distortions = Array.isArray(analysis.cognitiveDistortions) 
-        ? analysis.cognitiveDistortions as any[] 
-        : [];
+      // Labels mapped onto the shared vocabulary so naming variants group together
+      const { emotions, themes, distortions } = readAnalysisSignals(entry.analyses[0]);
 
-      if (Array.isArray(emotions)) {
-        emotions.forEach((emotion: any) => {
-          const emotionName = typeof emotion === 'string' ? emotion : emotion.name;
-          if (!emotionName) return;
-
-          if (!emotionMap.has(emotionName)) {
-            emotionMap.set(emotionName, {
-              triggers: new Set(),
-              distortions: new Set(),
-              patterns: new Set(),
-              entryIds: [],
-            });
-          }
-
-          const emotionData = emotionMap.get(emotionName)!;
-          emotionData.entryIds.push(entry.id);
-
-          // Add triggers (themes)
-          themes.forEach(theme => {
-            if (theme && typeof theme === 'string') {
-              emotionData.triggers.add(theme);
-            }
+      emotions.forEach(({ name: emotionName }) => {
+        if (!emotionMap.has(emotionName)) {
+          emotionMap.set(emotionName, {
+            triggers: new Map(),
+            distortions: new Map(),
+            patterns: new Map(),
+            entryIds: [],
           });
+        }
 
-          // Add distortions
-          distortions.forEach((d: any) => {
-            const distType = typeof d === 'string' ? d : d?.type;
-            if (distType && typeof distType === 'string' && distType.trim() !== '') {
-              emotionData.distortions.add(distType);
-            }
-          });
-        });
-      }
+        const emotionData = emotionMap.get(emotionName)!;
+        emotionData.entryIds.push(entry.id);
+
+        // Add triggers (themes)
+        themes.forEach(theme => addCount(emotionData.triggers, theme));
+
+        // Add distortions
+        distortions.forEach(distortion => addCount(emotionData.distortions, distortion));
+      });
     });
 
     // Add patterns to emotions
     patterns.forEach(pattern => {
       const relatedIds = pattern.relatedEntryIds as string[];
-      
+
       emotionMap.forEach((data) => {
         const overlap = relatedIds.filter(id => data.entryIds.includes(id)).length;
         if (overlap > 0) {
-          data.patterns.add(pattern.type);
+          addCount(data.patterns, pattern.type.replace(/_/g, ' '), overlap);
         }
       });
     });
 
+    // The tree only shows the first few links for each emotion, so list the most frequent
+    // first rather than whichever entry happened to be read first
+    const byCount = (counts: Map<string, number>) =>
+      Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([label]) => label);
+
     // Convert to array format
     const tree = Array.from(emotionMap.entries()).map(([emotion, data]) => ({
       emotion,
-      triggers: Array.from(data.triggers),
-      distortions: Array.from(data.distortions),
-      patterns: Array.from(data.patterns),
+      triggers: byCount(data.triggers),
+      distortions: byCount(data.distortions),
+      patterns: byCount(data.patterns),
       entryIds: data.entryIds,
       frequency: data.entryIds.length,
     })).sort((a, b) => b.frequency - a.frequency);
@@ -815,9 +776,12 @@ export class CanvasService {
       const distortions = entry.analyses[0].cognitiveDistortions as any[];
       
       if (Array.isArray(distortions)) {
+        const seenInEntry = new Set<string>();
         distortions.forEach((d: any) => {
-          const type = typeof d === 'string' ? d : d?.type;
-          if (!type || typeof type !== 'string' || type.trim() === '') return;
+          // Group naming variants ("Catastrophizing (mild)") and count each entry once
+          const type = normalizeDistortion(typeof d === 'string' ? d : d?.type);
+          if (!type || seenInEntry.has(type)) return;
+          seenInEntry.add(type);
 
           if (!distortionMap.has(type)) {
             distortionMap.set(type, {
@@ -840,16 +804,16 @@ export class CanvasService {
       }
     });
 
-    // Define challenges for common distortions
+    // Define challenges for common distortions, keyed by their normalized names
     const challenges: Record<string, string> = {
-      'Catastrophizing': 'Ask yourself: "What evidence do I actually have?" and "What\'s the most likely outcome?"',
-      'Black-and-white thinking': 'Look for the gray areas. What\'s one thing that\'s partially true?',
-      'Mind Reading': 'Challenge: "What actual evidence do I have about what they\'re thinking?"',
-      'Overgeneralization': 'Replace "always" and "never" with specific instances.',
-      'Emotional Reasoning': 'Remember: Feeling something doesn\'t make it true. What are the facts?',
-      'Should Statements': 'Replace "should" with "prefer" or "choose to".',
-      'Mental Filter': 'List 3 positive things that happened today, even small ones.',
-      'Personalization': 'Ask: "What other factors might have contributed to this?"',
+      'catastrophizing': 'Ask yourself: "What evidence do I actually have?" and "What\'s the most likely outcome?"',
+      'all-or-nothing thinking': 'Look for the gray areas. What\'s one thing that\'s partially true?',
+      'mind reading': 'Challenge: "What actual evidence do I have about what they\'re thinking?"',
+      'overgeneralization': 'Replace "always" and "never" with specific instances.',
+      'emotional reasoning': 'Remember: Feeling something doesn\'t make it true. What are the facts?',
+      'should statements': 'Replace "should" with "prefer" or "choose to".',
+      'mental filter': 'List 3 positive things that happened today, even small ones.',
+      'personalization': 'Ask: "What other factors might have contributed to this?"',
     };
 
     // Convert to sorted array

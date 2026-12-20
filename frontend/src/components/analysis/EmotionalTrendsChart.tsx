@@ -1,18 +1,27 @@
 import { InsightData } from '../../types/analysis.types';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { AlertCircle, Sparkles } from 'lucide-react';
+import { format } from 'date-fns';
 
 interface EmotionalTrendsChartProps {
   data: InsightData;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps) {
-  // Get all unique emotion names
-  const emotionNames = Array.from(
-    new Set(
-      data.emotionalTrends.flatMap((day) => Object.keys(day.emotions))
-    )
-  ).slice(0, 5); // Limit to top 5 emotions for clarity
+  // Plot the emotions that show up in the most entries
+  const emotionCounts = new Map<string, number>();
+  data.emotionalTrends.forEach((point) => {
+    Object.keys(point.emotions).forEach((emotion) => {
+      emotionCounts.set(emotion, (emotionCounts.get(emotion) || 0) + 1);
+    });
+  });
+  const emotionNames = [...emotionCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([emotion]) => emotion);
 
   // Colors for emotions
   const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6'];
@@ -29,31 +38,44 @@ export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps
           See exactly which emotions caused sentiment shifts
         </p>
         {data.emotionalTrends.length > 0 && data.overallSentimentTrend.length > 0 && (() => {
-          // Merge sentiment and emotion data by date
+          // One point per entry: merge each entry's sentiment with its emotions
+          const emotionsByEntry = new Map(data.emotionalTrends.map(point => [point.entryId, point.emotions]));
           const mergedData = data.overallSentimentTrend.map(sentimentPoint => {
-            const emotionPoint = data.emotionalTrends.find(e => e.date === sentimentPoint.date);
-            const result: any = { date: sentimentPoint.date, sentiment: sentimentPoint.score };
-            
-            if (emotionPoint) {
-              emotionNames.slice(0, 3).forEach(emotion => {
-                const value = emotionPoint.emotions[emotion];
+            const emotions = emotionsByEntry.get(sentimentPoint.entryId);
+            const result: any = { time: new Date(sentimentPoint.timestamp).getTime(), sentiment: sentimentPoint.score };
+
+            if (emotions) {
+              emotionNames.forEach(emotion => {
+                const value = emotions[emotion];
                 // Set to null instead of 0 to prevent rendering at bottom of chart
                 result[emotion] = value && value > 0 ? value : null;
               });
             }
-            
+
             return result;
           });
-          
+
+          const times = mergedData.map(point => point.time as number);
+          const firstTime = Math.min(...times);
+          const lastTime = Math.max(...times);
+          const span = lastTime - firstTime;
+          // Pad the axis so a single entry or a burst of entries isn't drawn against the edge
+          const padding = Math.max(span * 0.05, HOUR_MS / 2);
+          // When every entry falls within about a day, label the axis by time instead of date
+          const tickFormat = span < 36 * HOUR_MS ? 'h:mm a' : 'MMM d';
+
           return (
             <>
               <ResponsiveContainer width="100%" height={350}>
                 <LineChart data={mergedData}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis 
-                    dataKey="date" 
+                  <XAxis
+                    dataKey="time"
+                    type="number"
+                    scale="time"
+                    domain={[firstTime - padding, lastTime + padding]}
                     tick={{ fontSize: 12 }}
-                    tickFormatter={(date) => new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    tickFormatter={(time) => format(new Date(time), tickFormat)}
                   />
                   <YAxis 
                     yAxisId="left"
@@ -68,8 +90,8 @@ export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps
                     tick={{ fontSize: 12 }}
                     label={{ value: 'Emotion Intensity', angle: 90, position: 'insideRight', style: { fontSize: 12 } }}
                   />
-                  <Tooltip 
-                    labelFormatter={(date) => new Date(date).toLocaleDateString()}
+                  <Tooltip
+                    labelFormatter={(time) => format(new Date(time as number), 'MMM d, h:mm a')}
                   />
                   <Legend />
                   
@@ -85,13 +107,13 @@ export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps
                   />
                   
                   {/* Top emotions */}
-                  {emotionNames.slice(0, 3).map((emotion, idx) => (
+                  {emotionNames.map((emotion, idx) => (
                     <Line
                       key={emotion}
                       yAxisId="right"
                       type="monotone"
                       dataKey={emotion}
-                      name={emotion}
+                      name={capitalize(emotion)}
                       stroke={colors[idx]}
                       strokeWidth={2}
                       dot={{ fill: colors[idx], r: 3 }}
@@ -128,10 +150,12 @@ export default function EmotionalTrendsChart({ data }: EmotionalTrendsChartProps
               const maxCount = Math.max(...data.mostCommonDistortions.map(d => d.count));
               const percentage = (distortion.count / maxCount) * 100;
               
-              // Determine severity based on count and percentage
+              // Severity depends on how many of your entries show the pattern, not on how it
+              // compares with the others (the most common one isn't always a concern)
+              const share = distortion.count / Math.max(data.emotionalTrends.length, 1);
               const getSeverity = () => {
-                if (distortion.count >= 5 || percentage >= 80) return 'high';
-                if (distortion.count >= 3 || percentage >= 50) return 'medium';
+                if (distortion.count >= 3 && share >= 0.4) return 'high';
+                if (distortion.count >= 2 && share >= 0.2) return 'medium';
                 return 'low';
               };
               

@@ -10,16 +10,31 @@ interface CanvasProps {
   height?: number;
 }
 
-const Canvas: React.FC<CanvasProps> = ({ 
-  graph, 
-  onNodeClick, 
+const Canvas: React.FC<CanvasProps> = ({
+  graph,
+  onNodeClick,
   onNodeDrag,
-  width = 1200, 
+  width: maxWidth = 1200,
   height = 900 // Increased from 800 for better spacing
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null);
   const [, setSelectedNode] = useState<D3Node | null>(null);
   const [transform, setTransform] = useState({ k: 1, x: 0, y: 0 });
+  // Lay the columns out across the width actually available. A fixed 1200px layout had to
+  // be zoomed out until the labels were unreadable whenever the sidebars were showing.
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWidth(Math.min(maxWidth, Math.floor(entry.contentRect.width)));
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [maxWidth]);
 
   // Group nodes by type and filter to top items only
   const groupNodesByType = (nodes: D3Node[]) => {
@@ -62,7 +77,7 @@ const Canvas: React.FC<CanvasProps> = ({
   };
 
   useEffect(() => {
-    if (!svgRef.current || !graph) return;
+    if (!svgRef.current || !graph || width === 0) return;
     if (!graph.nodes || !graph.edges) {
       console.error('Invalid graph data:', graph);
       return;
@@ -94,14 +109,12 @@ const Canvas: React.FC<CanvasProps> = ({
         });
       });
 
+    // The zoom buttons need this same behavior; a new d3.zoom() has no listener to move the graph
+    zoomRef.current = zoom;
     svg.call(zoom);
-    
-    // Set initial zoom to fit entire canvas
-    const initialScale = 0.75;
-    const initialTransform = d3.zoomIdentity
-      .translate(width * 0.125, height * 0.1)
-      .scale(initialScale);
-    svg.call(zoom.transform as any, initialTransform);
+
+    // Start at 100%, since the layout already fits the available width
+    svg.call(zoom.transform as any, d3.zoomIdentity);
 
     // Group nodes by type for organized layout
     const groupedNodes = groupNodesByType(graph.nodes);
@@ -305,64 +318,41 @@ const Canvas: React.FC<CanvasProps> = ({
         }
       });
 
-    // Node labels - show full text with wrapping
+    // Node labels, wrapped to fit the column and capped at two lines.
+    // The full label shows on hover.
+    const maxCharsPerLine = Math.max(8, Math.floor(Math.min(100, columnWidth - 20) / 7)); // ~7px per character
     node.each(function(d) {
       const nodeGroup = d3.select(this);
-      const text = d.label;
-      const maxWidth = 100; // Increased from 80
-      const words = text.split(/\s+/);
-      
+      nodeGroup.append('title').text(d.label);
+
+      const lines: string[] = [];
       let line = '';
-      let lineNumber = 0;
-      const lineHeight = 13; // Increased from 12
-      const y = 38;
-      
-      words.forEach((word) => {
-        const testLine = line + (line ? ' ' : '') + word;
-        // Better width estimation (7px per char instead of 6)
-        if (testLine.length * 7 > maxWidth && line !== '') {
-          // Add the current line
-          nodeGroup.append('text')
-            .attr('text-anchor', 'middle')
-            .attr('y', y + lineNumber * lineHeight)
-            .attr('font-size', '11px') // Increased from 10px
-            .attr('font-weight', '500')
-            .attr('fill', '#374151')
-            .attr('pointer-events', 'none')
-            .text(line);
+      d.label.split(/\s+/).forEach((word) => {
+        const testLine = line ? `${line} ${word}` : word;
+        if (testLine.length > maxCharsPerLine && line) {
+          lines.push(line);
           line = word;
-          lineNumber++;
-          // Limit to 2 lines to reduce height
-          if (lineNumber >= 2) {
-            return;
-          }
         } else {
           line = testLine;
         }
       });
-      
-      // Add the last line (with ellipsis if truncated)
-      if (line && lineNumber < 2) {
+      if (line) lines.push(line);
+
+      const shownLines = lines.slice(0, 2);
+      if (lines.length > 2) {
+        shownLines[1] = `${shownLines[1].slice(0, maxCharsPerLine - 1)}…`;
+      }
+
+      shownLines.forEach((text, lineNumber) => {
         nodeGroup.append('text')
           .attr('text-anchor', 'middle')
-          .attr('y', y + lineNumber * lineHeight)
-          .attr('font-size', '11px') // Increased from 10px
-          .attr('font-weight', '500')
-          .attr('fill', '#374151')
-          .attr('pointer-events', 'none')
-          .text(line);
-      } else if (line && lineNumber === 2) {
-        // Truncate with ellipsis if we have more text
-        const truncated = line.length > 12 ? line.substring(0, 12) + '...' : line;
-        nodeGroup.append('text')
-          .attr('text-anchor', 'middle')
-          .attr('y', y + lineNumber * lineHeight)
+          .attr('y', 38 + lineNumber * 13)
           .attr('font-size', '11px')
           .attr('font-weight', '500')
           .attr('fill', '#374151')
           .attr('pointer-events', 'none')
-          .text(truncated);
-      }
+          .text(text);
+      });
     });
 
     // Frequency badges removed for simplicity
@@ -407,14 +397,19 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [graph, width, height, onNodeClick, onNodeDrag]);
 
   return (
-    <div className="relative">
-      {/* Info banner */}
-      <div className="absolute top-4 left-4 bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 shadow-sm z-10 max-w-md">
-        <p className="text-xs text-blue-800">
-          <span className="font-semibold">📊 Showing top 5 items per category</span>
-          <br />
-          Ranked by frequency (40%), connections (40%), and recency (20%)
-        </p>
+    <div ref={containerRef} className="relative">
+      {/* Info banner and zoom level, kept above the drawing so they don't cover the column headers */}
+      <div className="flex items-start justify-between gap-4 mb-3">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 shadow-sm max-w-md">
+          <p className="text-xs text-blue-800">
+            <span className="font-semibold">📊 Showing top 5 items per category</span>
+            <br />
+            Ranked by frequency (40%), connections (40%), and recency (20%)
+          </p>
+        </div>
+        <div className="px-3 py-1 bg-white border border-gray-300 rounded-lg shadow text-sm">
+          {Math.round(transform.k * 100)}%
+        </div>
       </div>
 
       <svg
@@ -423,14 +418,14 @@ const Canvas: React.FC<CanvasProps> = ({
         height={height}
         className="border border-gray-200 rounded-lg bg-white"
       />
-      
+
       {/* Zoom controls */}
       <div className="absolute bottom-4 right-4 flex flex-col gap-2">
         <button
           onClick={() => {
-            const svg = d3.select(svgRef.current);
-            svg.transition().duration(300).call(
-              d3.zoom<SVGSVGElement, unknown>().scaleBy as any,
+            if (!svgRef.current || !zoomRef.current) return;
+            d3.select(svgRef.current).transition().duration(300).call(
+              zoomRef.current.scaleBy as any,
               1.3
             );
           }}
@@ -441,9 +436,9 @@ const Canvas: React.FC<CanvasProps> = ({
         </button>
         <button
           onClick={() => {
-            const svg = d3.select(svgRef.current);
-            svg.transition().duration(300).call(
-              d3.zoom<SVGSVGElement, unknown>().scaleBy as any,
+            if (!svgRef.current || !zoomRef.current) return;
+            d3.select(svgRef.current).transition().duration(300).call(
+              zoomRef.current.scaleBy as any,
               0.7
             );
           }}
@@ -454,10 +449,10 @@ const Canvas: React.FC<CanvasProps> = ({
         </button>
         <button
           onClick={() => {
-            const svg = d3.select(svgRef.current);
-            svg.transition().duration(500).call(
-              d3.zoom<SVGSVGElement, unknown>().transform as any,
-              d3.zoomIdentity.translate(width / 2, height / 2).scale(1).translate(-width / 2, -height / 2)
+            if (!svgRef.current || !zoomRef.current) return;
+            d3.select(svgRef.current).transition().duration(500).call(
+              zoomRef.current.transform as any,
+              d3.zoomIdentity
             );
           }}
           className="p-2 bg-white border border-gray-300 rounded-lg shadow hover:bg-gray-50 transition-colors"
@@ -467,10 +462,6 @@ const Canvas: React.FC<CanvasProps> = ({
         </button>
       </div>
 
-      {/* Zoom indicator */}
-      <div className="absolute top-4 right-4 px-3 py-1 bg-white border border-gray-300 rounded-lg shadow text-sm">
-        {Math.round(transform.k * 100)}%
-      </div>
     </div>
   );
 };

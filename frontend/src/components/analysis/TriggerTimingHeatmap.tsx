@@ -6,6 +6,7 @@ interface TriggerTimingData {
   hourOfDay: number; // 0-23
   count: number;
   avgSentiment: number;
+  date: string; // YYYY-MM-DD the entry was written on
 }
 
 interface TriggerTimingHeatmapProps {
@@ -13,12 +14,13 @@ interface TriggerTimingHeatmapProps {
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAY_NAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 const HOURS = ['12AM', '3AM', '6AM', '9AM', '12PM', '3PM', '6PM', '9PM'];
 
 export default function TriggerTimingHeatmap({ data }: TriggerTimingHeatmapProps) {
   const heatmapData = useMemo(() => {
     // Create a 7x8 grid (7 days, 8 time blocks of 3 hours each)
-    const grid: { day: number; timeBlock: number; count: number; avgSentiment: number }[][] = [];
+    const grid: { day: number; timeBlock: number; count: number; avgSentiment: number; days: number }[][] = [];
     
     for (let day = 0; day < 7; day++) {
       grid[day] = [];
@@ -36,7 +38,10 @@ export default function TriggerTimingHeatmap({ data }: TriggerTimingHeatmapProps
           ? entries.reduce((sum, e) => sum + e.avgSentiment * e.count, 0) / count
           : 0;
         
-        grid[day][block] = { day, timeBlock: block, count, avgSentiment };
+        // How many different dates this slot covers, so one bad evening isn't called a pattern
+        const days = new Set(entries.map(e => e.date)).size;
+
+        grid[day][block] = { day, timeBlock: block, count, avgSentiment, days };
       }
     }
     
@@ -56,19 +61,20 @@ export default function TriggerTimingHeatmap({ data }: TriggerTimingHeatmapProps
   };
 
   const findPeakTriggerTime = () => {
-    let worst = { day: 0, block: 0, sentiment: 1 };
-    
+    // Only a slot that is low on average and recurs across at least two dates counts
+    let worst = { day: 0, block: 0, sentiment: 0 };
+
     heatmapData.forEach((dayData, day) => {
       dayData.forEach((blockData, block) => {
-        if (blockData.count > 0 && blockData.avgSentiment < worst.sentiment) {
+        if (blockData.days >= 2 && blockData.avgSentiment < worst.sentiment) {
           worst = { day, block, sentiment: blockData.avgSentiment };
         }
       });
     });
-    
-    if (worst.sentiment < 1) {
+
+    if (worst.sentiment < 0) {
       return {
-        day: DAYS[worst.day],
+        day: DAY_NAMES[worst.day],
         time: HOURS[worst.block],
         sentiment: worst.sentiment,
       };
@@ -91,14 +97,16 @@ export default function TriggerTimingHeatmap({ data }: TriggerTimingHeatmapProps
           </h3>
           <p className="text-sm text-gray-600 mt-1">When do struggles typically occur?</p>
         </div>
-        {peakTrigger && (
-          <div className="text-right">
-            <p className="text-xs text-gray-500 mb-1">Peak Difficulty</p>
+        <div className="text-right">
+          <p className="text-xs text-gray-500 mb-1">Peak Difficulty</p>
+          {peakTrigger ? (
             <p className="text-sm font-bold text-red-600">
-              {peakTrigger.day}s at {peakTrigger.time}
+              {peakTrigger.day} at {peakTrigger.time}
             </p>
-          </div>
-        )}
+          ) : (
+            <p className="text-sm text-gray-500">No recurring low time yet</p>
+          )}
+        </div>
       </div>
 
       <div className="mb-6 p-4 bg-gray-50 rounded-xl">
@@ -164,7 +172,7 @@ export default function TriggerTimingHeatmap({ data }: TriggerTimingHeatmapProps
           {peakTrigger && (
             <div className="text-xs text-gray-600 flex items-center gap-1">
               <Calendar className="w-3 h-3" />
-              Prepare for {peakTrigger.day}s around {peakTrigger.time}
+              Prepare for {peakTrigger.day} around {peakTrigger.time}
             </div>
           )}
         </div>
